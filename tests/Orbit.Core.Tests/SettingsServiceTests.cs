@@ -32,6 +32,48 @@ public sealed class SettingsServiceTests
     }
 
     [Fact]
+    public void LoadDoesNotTreatAnExistingDirectoryAsMissingSettings()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "Orbit.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+
+        try
+        {
+            var store = new JsonSettingsStore(path);
+            var exception = Record.Exception(() => store.Load());
+
+            Assert.NotNull(exception);
+            Assert.True(exception is IOException or UnauthorizedAccessException);
+        }
+        finally
+        {
+            Directory.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SaveRemovesTemporaryFileWhenReplacingSettingsFails()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Orbit.Tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "settings.json");
+        Directory.CreateDirectory(path);
+
+        try
+        {
+            var store = new JsonSettingsStore(path);
+            var exception = Record.Exception(() => store.Save(new OrbitSettings()));
+
+            Assert.NotNull(exception);
+            Assert.True(exception is IOException or UnauthorizedAccessException);
+            Assert.Empty(Directory.GetFiles(directory, "settings.json.*.tmp"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SettingsServicePersistsOnlyValidatedUpdates()
     {
         var path = Path.Combine(Path.GetTempPath(), "Orbit.Tests", $"{Guid.NewGuid():N}.json");

@@ -24,12 +24,20 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public OrbitSettings Load()
     {
-        if (!File.Exists(_filePath))
+        string json;
+        try
+        {
+            json = File.ReadAllText(_filePath);
+        }
+        catch (FileNotFoundException)
+        {
+            return new OrbitSettings();
+        }
+        catch (DirectoryNotFoundException)
         {
             return new OrbitSettings();
         }
 
-        var json = File.ReadAllText(_filePath);
         var settings = JsonSerializer.Deserialize<OrbitSettings>(json, SerializerOptions)
             ?? throw new InvalidDataException("Orbit settings file contains no settings object.");
         settings.Validate();
@@ -38,13 +46,26 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public string BackupExistingSettings()
     {
-        if (!File.Exists(_filePath))
+        var backupPath = $"{_filePath}.corrupt-{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}.bak";
+        try
         {
-            throw new FileNotFoundException("The settings file to back up does not exist.", _filePath);
+            File.Copy(_filePath, backupPath, overwrite: false);
+        }
+        catch (FileNotFoundException exception)
+        {
+            throw new FileNotFoundException(
+                "The settings file to back up does not exist.",
+                _filePath,
+                exception);
+        }
+        catch (DirectoryNotFoundException exception)
+        {
+            throw new FileNotFoundException(
+                "The settings file to back up does not exist.",
+                _filePath,
+                exception);
         }
 
-        var backupPath = $"{_filePath}.corrupt-{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}.bak";
-        File.Copy(_filePath, backupPath, overwrite: false);
         return backupPath;
     }
 
@@ -59,7 +80,28 @@ public sealed class JsonSettingsStore : ISettingsStore
 
         var temporaryPath = $"{_filePath}.{Guid.NewGuid():N}.tmp";
         var json = JsonSerializer.Serialize(settings, SerializerOptions);
-        File.WriteAllText(temporaryPath, json);
-        File.Move(temporaryPath, _filePath, overwrite: true);
+        try
+        {
+            File.WriteAllText(temporaryPath, json);
+            File.Move(temporaryPath, _filePath, overwrite: true);
+        }
+        catch (Exception saveError) when (
+            saveError is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (Exception cleanupError) when (
+                cleanupError is IOException or UnauthorizedAccessException)
+            {
+                throw new AggregateException(
+                    "Settings save failed and its temporary file could not be removed.",
+                    saveError,
+                    cleanupError);
+            }
+
+            throw;
+        }
     }
 }

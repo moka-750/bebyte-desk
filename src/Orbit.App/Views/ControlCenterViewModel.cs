@@ -337,7 +337,8 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(LaunchStatus));
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            exception is IOException or UnauthorizedAccessException or AggregateException or
+                ArgumentException or InvalidOperationException)
         {
             ReportSettingsLaunchError($"Could not pin application: {exception.Message}");
         }
@@ -435,7 +436,8 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(SettingsStatus));
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            exception is IOException or UnauthorizedAccessException or JsonException or AggregateException or
+                ArgumentException)
         {
             _settingsError = $"Could not save settings: {exception.Message}";
             OnPropertyChanged(nameof(SettingsStatus));

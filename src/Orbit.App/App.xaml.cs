@@ -103,7 +103,7 @@ public partial class App : System.Windows.Application
                     System.Windows.MessageBoxImage.Information);
             }
             catch (Exception recoveryException) when (
-                recoveryException is IOException or UnauthorizedAccessException or JsonException or
+                recoveryException is IOException or UnauthorizedAccessException or JsonException or AggregateException or
                     ArgumentException or InvalidOperationException)
             {
                 System.Windows.MessageBox.Show(
@@ -309,7 +309,7 @@ public partial class App : System.Windows.Application
                 }
                 catch (Exception rollbackException) when (
                     rollbackException is UnauthorizedAccessException or SecurityException or IOException or
-                        System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+                        System.Text.Json.JsonException or AggregateException or ArgumentException or InvalidOperationException)
                 {
                     ShowIntegrationError("The saved startup preference could not be rolled back.", rollbackException);
                 }
@@ -485,7 +485,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or SecurityException or
-                System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+                System.Text.Json.JsonException or AggregateException or ArgumentException or InvalidOperationException)
         {
             ShowIntegrationError("Orbit settings could not be saved.", exception);
             return false;

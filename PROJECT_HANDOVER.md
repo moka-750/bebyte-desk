@@ -2,8 +2,22 @@
 
 Inspection/update date: 2026-11-27
 Repository: `moka-750/bebyte-desk`
-Scope: existing project and MVP repairs implemented locally in this workspace. No
-commit, push, publish, or deployment was performed.
+Scope: implementation review, documentation corrections, and narrowly scoped
+reliability fixes for the source on `main`. No release or deployment is part of
+this work.
+
+### How status labels are used
+
+- **Implemented in source** means code for the behavior exists; it does not
+  prove the behavior works on Windows.
+- **Automated tests passed** refers only to the listed tests and test
+  environment. Current automated tests exercise Core and platform-neutral
+  helpers, not WPF windows or native Windows integrations.
+- **Windows runtime verified** is reserved for behavior actually run on a
+  Windows 10/11 machine. No Windows runtime test has been performed for this
+  report.
+- **Not implemented** means the current repository has no implementation for
+  the stated capability.
 
 ## 1. Project Overview
 
@@ -54,7 +68,7 @@ Windows in this session.
 - `IslandService` holds status and publishes changes; `NotificationService`
   manages a bounded in-memory notification list.
 - Tests cover state, settings, notification enablement/dismissal, persistence,
-  and helpers. Current Core suite: 43 passing tests.
+  and helpers. Current Core suite: 45 passing tests after the audit fixes.
 
 **Still missing:** schema migration, notification persistence, logging/diagnostic
 facilities, and an App-wide service composition abstraction.
@@ -285,15 +299,17 @@ compiled successfully (`Orbit.App` target `net10.0-windows`).
 dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true --no-build
 ```
 
-Result: **43 passed, 0 failed, 0 skipped.** Tests are automated xUnit tests
+Result: **45 passed, 0 failed, 0 skipped.** Tests are automated xUnit tests
 for Core/helper logic only. Coverage includes settings persistence and
 corruption backup, notification enablement/dismiss/clear, single-instance
 mutex behavior, Dock/widget geometry, pinned path validation, hotkey parsing,
-and startup command formatting.
+startup command formatting, settings-path error handling, and temporary-file
+cleanup after a failed settings replacement.
 
-An intermediate build during this work exposed a duplicate exception handler
-and a nullable-reference warning. Both were corrected; the final build above
-completed with zero warnings and zero errors.
+An earlier intermediate build exposed a duplicate exception handler and a
+nullable-reference warning. Both were corrected before the final clean build.
+This audit also refreshed cached extended window styles with
+`SetWindowPos(SWP_FRAMECHANGED)` after `SetWindowLongPtr`.
 
 NuGet vulnerability check:
 
@@ -315,6 +331,12 @@ systems; audio, brightness and battery also require appropriate hardware.
 
 - **Windows runtime remains unverified.** Cross-compilation does not establish
   that any Win32/COM/registry/WPF behavior works on Windows.
+- **Audit fixes in current source:** `JsonSettingsStore` no longer treats
+  arbitrary filesystem errors as first-run defaults; failed settings
+  replacement cleans up its temporary file and reports cleanup failures.
+  `OrbitWindowBehavior` applies changed extended styles with `SetWindowPos`.
+  The settings regressions have automated tests; the Win32 change requires
+  Windows runtime verification.
 - **Control Center gaps:** Wi-Fi/Bluetooth only open Settings; not actual radio
   status/toggles. Expand/collapse and accessibility review remain.
 - **Audio:** current default output endpoint switching while the panel stays
@@ -405,72 +427,20 @@ performance risks until measured.
 
 ## 9. Git and Repository Status
 
-- Branch: `main`; upstream: `origin/main`.
-- HEAD: `85d932ac472bec733c59f89b517087c43a8ac1d9`
-  (`Add Orbit Desktop implementation and technical handover`, 2026-11-27).
-- The prior approved audit found local HEAD and `origin/main` matched and all
-  then-tracked implementation files existed remotely. Since that audit, this
-  task has made local changes only.
-- Current worktree is **not clean**. The repair implementation and updated
-  handover are local, modified/untracked, and not safely preserved on GitHub.
-- No commit, push, reset, clean, publish, or deployment was performed.
-
-Modified tracked files:
-
-```text
-PROJECT_HANDOVER.md
-PROJECT_CONTEXT.md
-src/Orbit.App/App.xaml
-src/Orbit.App/App.xaml.cs
-src/Orbit.App/ControlCenterWindow.xaml
-src/Orbit.App/ControlCenterWindow.xaml.cs
-src/Orbit.App/DockWindow.xaml
-src/Orbit.App/DockWindow.xaml.cs
-src/Orbit.App/Integrations/OrbitTrayIcon.cs
-src/Orbit.App/Integrations/WindowsAudioService.cs
-src/Orbit.App/Integrations/WindowsBrightnessService.cs
-src/Orbit.App/Integrations/WindowsStartupManager.cs
-src/Orbit.App/MainWindow.xaml
-src/Orbit.App/MainWindow.xaml.cs
-src/Orbit.App/NotificationWindow.xaml
-src/Orbit.App/NotificationWindow.xaml.cs
-src/Orbit.App/Views/ControlCenterViewModel.cs
-src/Orbit.App/WidgetWindow.xaml
-src/Orbit.App/WidgetWindow.xaml.cs
-src/Orbit.Core/Models/OrbitSettings.cs
-src/Orbit.Core/Services/JsonSettingsStore.cs
-src/Orbit.Core/Services/NotificationService.cs
-src/Orbit.Core/Services/SettingsService.cs
-tests/Orbit.Core.Tests/IslandServiceTests.cs
-tests/Orbit.Core.Tests/SettingsServiceTests.cs
-```
-
-Untracked implementation files:
-
-```text
-src/Orbit.App/Themes/OrbitTheme.Dark.xaml
-src/Orbit.App/Themes/OrbitTheme.Light.xaml
-src/Orbit.Core/Services/DockPlacementCalculator.cs
-src/Orbit.Core/Services/HotKeyShortcutParser.cs
-src/Orbit.Core/Services/IslandPlacementCalculator.cs
-src/Orbit.Core/Services/PinnedApplicationPathValidator.cs
-src/Orbit.Core/Services/SingleInstanceGuard.cs
-src/Orbit.Core/Services/StartupCommandFormatter.cs
-src/Orbit.Core/Services/WidgetPlacementCalculator.cs
-tests/Orbit.Core.Tests/DockAndPinnedApplicationTests.cs
-```
+- Repository: `moka-750/bebyte-desk`; branch: `main`; upstream: `origin/main`.
+- The baseline reviewed for this audit was commit `72b4be6`
+  (`Repair Orbit MVP reliability gaps`). The handover, audit, and source
+  corrections are committed to and pushed on `main`; no release was created.
+- Check the exact revision and clean status with `git log -1 --oneline` and
+  `git status --short --branch`.
 
 ## 10. Exact Next Steps
 
-1. Review the local diff and keep it uncommitted until approved:
+Run the following on separate Windows 10 and Windows 11 machines or VMs with
+the .NET 10 SDK. Record the OS build, display arrangement, DPI scaling,
+hardware, and exact result. Do not treat cross-compilation as a runtime pass.
 
-   ```sh
-   git status --short --branch
-   git diff --check
-   git diff
-   ```
-
-2. On a Windows 10 machine, build and test:
+1. Build, run the automated tests, then launch the app:
 
    ```powershell
    dotnet build Orbit.Desktop.slnx
@@ -478,15 +448,72 @@ tests/Orbit.Core.Tests/DockAndPinnedApplicationTests.cs
    dotnet run --project src/Orbit.App/Orbit.App.csproj
    ```
 
-3. Execute a manual matrix: start a second process; toggle notifications and
-   dismiss individual entries; test Dock bottom/left/right, auto-hide and each
-   monitor; add/remove and launch `.exe`/`.lnk`; disable/re-enable Widgets;
-   trigger valid/invalid/conflicting hotkeys; toggle startup and simulate
-   registry failure; switch themes in each window; corrupt a disposable test
-   settings file and confirm recovery preserves the original backup.
-4. Repeat relevant UI/display/power checks on Windows 11, and test hardware
-   features only on machines that support them. Record OS, DPI, display and
-   hardware conditions; do not infer unsupported hardware support.
-5. Fix any runtime regressions and update this report with observed results.
-   Then handle the remaining release items in Section 7. Do not commit or push
-   unless separately authorized.
+2. Single instance and lifecycle: start Orbit twice under the same user; verify
+   the second instance exits without adding another tray icon or window. Exit
+   from the tray and Control Center; relaunch; close the Island with Alt+F4;
+   verify it hides instead of terminating. Exit while the Control Center,
+   Notifications, Dock, and Widget are open, then relaunch and check for stale
+   tray icons, hotkeys, timers, or display-event behavior.
+3. Displays and DPI: test one monitor, two monitors with different scale
+   factors, a monitor left of the primary (negative coordinates), and a
+   monitor above/below it. Test 100%, 125%, 150%, and 200% scaling; move the
+   primary display; connect/disconnect a monitor; change resolution and
+   orientation. Check Island, Dock, Widget, Control Center, and Notifications
+   bounds against each work area and the Windows taskbar; verify hot-edge
+   reveal and no persistent taskbar obstruction.
+4. Dock: test Bottom/Left/Right on each selected display, auto-hide on/off,
+   mouse reveal and delayed hide, zero/one/many pinned entries, reorder,
+   remove, relaunch after restart, valid/deleted `.exe` and `.lnk` targets,
+   and safe behavior when the saved display is disconnected.
+5. Widget and Island: disable/re-enable each independently; confirm the
+   Widget's minute timer and status/display subscriptions stop while disabled.
+   Test the single time/power card on battery and AC, then on a desktop without
+   a battery. Check Island positions, scale, expansion, animations, local-time
+   update at minute boundaries, sleep/resume, and the system time-change event.
+6. Audio: change the default output endpoint, adjust Orbit volume, adjust the
+   Windows volume flyout, and verify values/callbacks remain synchronized.
+   Unplug/replug devices and close the Control Center during active volume
+   changes. Confirm unsupported/no-endpoint states are explicit and closing
+   the panel releases the COM callback.
+7. Brightness: test a DDC/CI-capable external display and a display without
+   DDC/CI. Confirm the slider is disabled with an explicit reason when
+   unsupported. On capable hardware, verify range endpoints and committed
+   values; remove/reconnect the display and close the panel during/after
+   updates. Do not infer laptop internal-panel support.
+8. Hotkeys: test the default chord, a valid replacement, malformed input, a
+   chord already owned by another app, a conflicting replacement while the
+   previous chord is active, and repeated failed registration. Confirm any
+   still-registered chord is tracked and removed at exit; ensure opening the
+   Control Center and disabling/re-enabling it behaves consistently.
+9. Startup: toggle Start with Windows on/off; inspect only
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\OrbitDesktop`. Verify
+   the command for framework-dependent and published executable launches,
+   restart/sign-in behavior, stale command correction, and registry
+   permission/error rollback without modifying machine-wide keys.
+10. Notifications: publish Orbit notification previews; test enabled/disabled,
+    category/time display, capped newest-first history, per-item dismissal,
+    Clear, Close, Escape, empty state, tray balloon, re-enable, and window
+    shutdown while notifications change. Verify history is memory-only and
+    that third-party Windows notifications are not represented as supported.
+11. Settings and themes: change all settings, restart, and verify persistence.
+    Test light/dark resources on every window and button state. With a
+    disposable profile, test malformed JSON, unsupported schema/enum values,
+    a missing settings file, inaccessible settings path, recovery consent,
+    backup preservation, and recovery failure. Verify saving failures do not
+    silently replace user settings or leave temporary files.
+12. Power and Windows links: on a battery system unplug/reconnect AC and
+    sleep/resume; compare reported percentage/charging state with Windows.
+    On a desktop confirm truthful unavailable states. Verify Wi-Fi/Bluetooth
+    buttons open the native Settings pages and do not claim direct toggling.
+13. Native window behavior: verify the Island remains non-activating,
+    topmost when enabled, hidden from Alt+Tab/taskbar as intended, and that
+    style changes take effect after window creation. Check system notifications
+    and mouse focus are not blocked.
+
+Windows validation is incomplete until each applicable item is recorded on
+both Windows versions. Hardware-only cases require the actual supported
+devices; performance requires separate measured idle/active CPU and RAM runs.
+
+After Windows validation, fix any runtime regressions and update this report
+with observed results. Then handle the remaining release items in Section 7.
+Do not publish a release as part of this Windows validation cycle.

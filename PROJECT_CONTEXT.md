@@ -1,6 +1,13 @@
 # Orbit Desktop Project Context
 
-Last updated: 2026-11-27 (MVP repairs implemented locally; Windows validation pending)
+Last updated: 2026-11-27 (audit corrections recorded on main; Windows validation pending)
+
+Status terms are intentionally separate: **implemented in source** means code
+exists; **automated tests passed** refers only to the listed Core/helper tests;
+**Windows runtime verified** requires an actual Windows run; **not
+implemented** means the capability is absent. No Windows runtime validation or
+performance measurement has been performed. See [DEEP_AUDIT.md](./DEEP_AUDIT.md)
+for the evidence-based audit and Windows test matrix.
 
 ## What this project is
 
@@ -156,6 +163,13 @@ readiness: partially implemented; Windows runtime validation pending
 - Corrupt settings recovery asks for consent, preserves the existing file in a
   unique backup, then saves defaults.
 - Per-user single-instance protection uses a SID-qualified named mutex.
+- `JsonSettingsStore` treats only missing-file/missing-directory errors as
+  first-run defaults. Other filesystem errors are surfaced. Failed atomic
+  replacement attempts remove their temporary file; regression tests cover
+  both behaviors.
+- `OrbitWindowBehavior` refreshes cached extended styles with
+  `SetWindowPos(SWP_FRAMECHANGED)`. This is based on the Win32 API contract
+  and still requires Windows runtime validation.
 - Phase 10 release readiness remains incomplete: there is no installer,
   updater, code signing, Windows CI, or performance baseline.
 - Third-party Windows notifications remain unsupported; no package identity or
@@ -186,8 +200,8 @@ readiness: partially implemented; Windows runtime validation pending
   prompt. Native system failures are reported in the UI or with a warning
   dialog where implemented. Recovery has not been run on Windows.
 - There is no installer, updater, CI workflow, or performance baseline.
-- MVP repair files are currently local and uncommitted; inspect `git status`
-  before further edits. Do not assume these changes exist on GitHub.
+- The source and audit corrections are tracked on the repository's `main`
+  branch on GitHub. Verify the current revision with `git log -1`.
 
 ## Last verified build and test results
 
@@ -201,13 +215,13 @@ dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 
 **Passed**, 0 warnings and 0 errors. App compiled for `net10.0-windows`.
 
-Core tests:
+Automated Core/helper tests:
 
 ```sh
 dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true --no-build
 ```
 
-**Passed**, 43 passed, 0 failed, 0 skipped. The test project exercises Core
+**Passed**, 45 passed, 0 failed, 0 skipped after the audit fixes. The test project exercises Core
 and platform-neutral helper logic only. No WPF window was launched and no
 Windows API was executed. Cross-building does not verify XAML appearance,
 COM/P/Invoke signatures at runtime, monitor compatibility, registry behavior,
@@ -220,38 +234,14 @@ configured source. This does not substitute for a broader security review.
 
 ## Required Windows verification
 
-On Windows 10 and Windows 11 with the .NET 10 SDK:
-
-1. Run `dotnet build Orbit.Desktop.slnx` and
-   `dotnet test Orbit.Desktop.slnx`.
-2. Launch with `dotnet run --project src/Orbit.App/Orbit.App.csproj`; verify
-   collapsed/expanded Island, time/date rollover, all positions, scale, light
-   and dark contrast, and animations on/off.
-3. On a battery device, unplug/reconnect AC and verify percentage, charging,
-   and power-state updates without waiting for a polling interval. Also test a
-   desktop/no-battery system.
-4. Toggle **Start Orbit with Windows** on and off; verify only
-   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\OrbitDesktop` changes
-   and is removed when disabled.
-5. Toggle Island and Control Center independently. Confirm Alt+F4 hides the
-   Island, tray restores it/opens Center, and Exit Orbit removes the overlay
-   and tray icon without changing Explorer/shell behavior.
-6. Change display resolution/primary display and verify position. Check
-   non-activation, topmost behavior, and alt-tab/taskbar presence.
-7. Change master output volume in Orbit and Windows; verify callbacks. Change
-   the default output device and determine whether closing/reopening suffices.
-8. Test brightness only on a display that reports DDC/CI support; verify the
-   UI is disabled with a clear unavailable message on unsupported displays.
-9. Verify Wi-Fi/Bluetooth buttons open the correct Windows Settings pages and
-   that Orbit does not claim to directly toggle either radio.
-10. Publish an Orbit notification preview; verify enable/disable, per-item
-    dismissal, Clear, Close, Escape, and notification-area balloon behavior.
-    Do not treat this as cross-app notification capture.
-11. Test a second process, Dock auto-hide/positions/pinned launches, Widget
-    disable/re-enable, hotkey conflicts, live themes, and settings corruption
-    backup/recovery.
-12. Exit while controls are open; verify COM callbacks and physical monitor
-    handles are released and relaunch works.
+The detailed 13-group test matrix is maintained in
+[PROJECT_HANDOVER.md](./PROJECT_HANDOVER.md#10-exact-next-steps). Run it on
+both Windows 10 and Windows 11. It includes multi-monitor layouts and mixed
+DPI, negative monitor coordinates, taskbar/edge placement, audio endpoint and
+COM callback lifecycle, DDC/CI availability and disconnection, hotkey
+conflicts, startup registry behavior, shutdown/relaunch, and notification
+enablement/dismissal. Record OS build and hardware for every result; none of
+these Windows runtime cases has been executed yet.
 
 Do not claim Windows 10/11 or low-end performance support until these checks
 and measurements are completed.

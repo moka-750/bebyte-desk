@@ -1,35 +1,53 @@
 # Orbit Desktop
 
 Orbit Desktop is an offline-first WPF enhancement layer for Windows 10 and 11.
-It is designed to coexist with Explorer and never replaces or modifies the
-Windows shell.
+It coexists with Explorer and does not replace or modify the Windows shell.
+The app is implemented in C# on .NET 10.
 
-The current implementation includes a configurable Dynamic Island, a Control
-Center, local notification history, a configurable Dock and Widgets window, local JSON settings, Windows battery/power status events, per-user
-startup registration, a notification-area exit path, system master-volume
-control, and DDC/CI monitor brightness when the display supports it. Wi-Fi and
-Bluetooth buttons open the corresponding native Windows Settings pages.
-Incoming notifications from other apps are not captured; current notification
-support is for Orbit-generated and explicitly published Orbit previews only.
+## What is implemented
 
-## Build and test
+- **Dynamic Island:** a borderless Island window with time, power state, and
+  Orbit-generated notification previews.
+- **Control Center:** local settings, battery information, master output volume
+  through Windows Core Audio, and DDC/CI brightness when a connected monitor
+  supports it. Wi-Fi and Bluetooth actions open native Windows Settings pages;
+  they do not directly read or change radio state.
+- **Notifications:** a bounded, in-memory list of Orbit-generated notifications
+  with timestamps, categories, per-item dismissal, Clear, Close, and Escape.
+  History is not saved across app restarts. Notifications from other Windows
+  apps are not captured.
+- **Dock:** configurable bottom/left/right placement, monitor selection,
+  auto-hide, and pinned `.exe`/`.lnk` launching. Running-app indicators and
+  icon extraction are not implemented.
+- **Widgets:** one time-and-power status card on a selected monitor. This is
+  not a multi-widget or user-extensible widget system.
+- **Windows integration:** per-user startup registration, a notification-area
+  icon, event-driven battery status, and a configurable Control Center hotkey.
 
-Requires the .NET 10 SDK. On Linux, cross-build the Windows-targeted WPF app
-with:
+These features are **implemented in source**, but Windows runtime behavior has
+not yet been verified. See [DEEP_AUDIT.md](./DEEP_AUDIT.md) for precise
+implementation status, automated validation, limitations, and the Windows
+test checklist.
+
+## Build and tests
+
+Requires the .NET 10 SDK. On Linux, cross-build the Windows-targeted WPF app:
 
 ```sh
 dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 ```
 
-Run Core tests with:
+Run the automated Core/helper tests:
 
 ```sh
 dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 ```
 
-A Linux cross-build does not run or visually verify WPF or Windows API
-integrations. Run the app and validate native behavior on Windows.
+A Linux cross-build and the automated Core tests do not launch WPF or verify
+Windows APIs. The app still needs the Windows 10/11 runtime and hardware tests
+listed in [DEEP_AUDIT.md](./DEEP_AUDIT.md).
 
-See [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) for the architecture, current
-implementation status, known limitations, validation results, and handover
-steps. Follow [AGENTS.md](./AGENTS.md) for development rules.
+For project history and next-step handover, see
+[PROJECT_HANDOVER.md](./PROJECT_HANDOVER.md) and
+[PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md). Follow [AGENTS.md](./AGENTS.md)
+for development rules.
