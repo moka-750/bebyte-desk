@@ -160,8 +160,13 @@ certification, or Windows compatibility certification.
   present. The executable was not run on Windows.
 - `.github/workflows/windows-x64.yml` runs tests and publishes the same target
   on a Windows runner, then uploads an `Orbit-Desktop-win-x64` artifact for 30
-  days. The workflow build does not launch the application. Its first GitHub
-  Actions run must be checked before claiming the hosted artifact succeeded.
+  days. The first GitHub Actions run (#46034975318) succeeded: 45 tests passed,
+  the Windows runner produced a 173,139,056-byte `Orbit.App.exe`, and uploaded
+  a 71,270,634-byte artifact. The app was not launched. The workflow uses
+  current action majors (`checkout@v7`, `setup-dotnet@v6`,
+  `upload-artifact@v7`) to avoid the Node 20 deprecation warning seen on that
+  first run; the updated workflow must complete another run before its current
+  action configuration is reported as verified.
 
 ### Reviewed; known limitations rather than defects
 
