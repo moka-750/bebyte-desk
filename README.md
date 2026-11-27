@@ -47,6 +47,19 @@ A Linux cross-build and the automated Core tests do not launch WPF or verify
 Windows APIs. The app still needs the Windows 10/11 runtime and hardware tests
 listed in [DEEP_AUDIT.md](./DEEP_AUDIT.md).
 
+## Download a Windows preview
+
+The [Windows x64 Preview workflow](https://github.com/moka-750/bebyte-desk/actions/workflows/windows-x64.yml)
+runs on pushes to `main` and can also be started manually. A successful run
+publishes a Release, `win-x64`, self-contained single-file build and uploads
+the `Orbit-Desktop-win-x64` artifact for 30 days. Open a successful workflow
+run, download the artifact, extract it, and launch `Orbit.App.exe`.
+
+The executable bundles the .NET runtime, so installing .NET separately is not
+required. The artifact is unsigned and is not a public GitHub Release. The
+workflow builds and tests the project but does not launch Orbit; Windows 10/11
+runtime behavior remains unverified until tested on those systems.
+
 For project history and next-step handover, see
 [PROJECT_HANDOVER.md](./PROJECT_HANDOVER.md) and
 [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md). Follow [AGENTS.md](./AGENTS.md)

@@ -1,6 +1,6 @@
 # Orbit Desktop Project Context
 
-Last updated: 2026-11-27 (audit corrections recorded on main; Windows validation pending)
+Last updated: 2026-11-27 (win-x64 preview workflow added; Windows runtime validation pending)
 
 Status terms are intentionally separate: **implemented in source** means code
 exists; **automated tests passed** refers only to the listed Core/helper tests;
@@ -44,6 +44,9 @@ not been measured.
 
 ```text
 .
+├── .github
+│   └── workflows
+│       └── windows-x64.yml
 ├── .gitignore
 ├── AGENTS.md
 ├── Orbit.Desktop.slnx
@@ -70,9 +73,10 @@ not been measured.
         └── SettingsServiceTests.cs
 ```
 
-`.gitignore` excludes generated .NET `bin/` and `obj/` outputs. No CI workflow,
-installer, or packaging project exists. The original `Class1.cs` template
-placeholder was removed after confirming there were no consumers.
+`.gitignore` excludes generated .NET `bin/` and `obj/` outputs. The Windows
+x64 preview workflow is `.github/workflows/windows-x64.yml`; there is no
+installer or packaging project. The original `Class1.cs` template placeholder
+was removed after confirming there were no consumers.
 
 ## Stage status
 
@@ -170,8 +174,9 @@ readiness: partially implemented; Windows runtime validation pending
 - `OrbitWindowBehavior` refreshes cached extended styles with
   `SetWindowPos(SWP_FRAMECHANGED)`. This is based on the Win32 API contract
   and still requires Windows runtime validation.
-- Phase 10 release readiness remains incomplete: there is no installer,
-  updater, code signing, Windows CI, or performance baseline.
+- Phase 10 release readiness remains incomplete: a Windows x64 artifact
+  workflow is configured, but there is no installer, updater, code signing,
+  Windows runtime test suite, or performance baseline.
 - Third-party Windows notifications remain unsupported; no package identity or
   consent-based listener is implemented.
 
@@ -199,18 +204,21 @@ readiness: partially implemented; Windows runtime validation pending
 - **Error behavior:** Invalid settings trigger a consent-based backup/recovery
   prompt. Native system failures are reported in the UI or with a warning
   dialog where implemented. Recovery has not been run on Windows.
-- There is no installer, updater, CI workflow, or performance baseline.
+- The Windows x64 workflow runs tests, publishes a self-contained single-file
+  Release executable, and uploads an Actions artifact for 30 days. It does
+  not run the app or verify Windows runtime behavior. There is no installer,
+  updater, code signing, or performance baseline.
 - The source and audit corrections are tracked on the repository's `main`
   branch on GitHub. Verify the current revision with `git log -1`.
 
 ## Last verified build and test results
 
-Environment: Ubuntu 24.04 in Codespaces, .NET SDK 10.0.403.
+Environment: Linux Codespaces, .NET SDK 10.0.403.
 
-Full Windows-targeted cross-build:
+Release Windows-targeted cross-build:
 
 ```sh
-dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
+dotnet build Orbit.Desktop.slnx --configuration Release -p:EnableWindowsTargeting=true
 ```
 
 **Passed**, 0 warnings and 0 errors. App compiled for `net10.0-windows`.
@@ -218,7 +226,7 @@ dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 Automated Core/helper tests:
 
 ```sh
-dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true --no-build
+dotnet test Orbit.Desktop.slnx --configuration Release -p:EnableWindowsTargeting=true --no-build
 ```
 
 **Passed**, 45 passed, 0 failed, 0 skipped after the audit fixes. The test project exercises Core
@@ -226,6 +234,19 @@ and platform-neutral helper logic only. No WPF window was launched and no
 Windows API was executed. Cross-building does not verify XAML appearance,
 COM/P/Invoke signatures at runtime, monitor compatibility, registry behavior,
 notification UI behavior, or shutdown cleanup.
+
+Windows x64 self-contained single-file publish:
+
+```sh
+dotnet publish src/Orbit.App/Orbit.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableWindowsTargeting=true
+```
+
+**Passed** with 0 warnings. It produced
+`src/Orbit.App/bin/Release/net10.0-windows/win-x64/publish/Orbit.App.exe`,
+a PE32+ x86-64 Windows GUI executable of 173,138,540 bytes (165.12 MiB).
+Only optional PDB debug-symbol files accompany it; there are no DLL/JSON
+runtime sidecars. This Linux cross-publish does not execute or verify the
+Windows application.
 
 The NuGet advisory check
 `EnableWindowsTargeting=true dotnet list Orbit.Desktop.slnx package --vulnerable --include-transitive`
@@ -253,8 +274,9 @@ and measurements are completed.
 - Then decide notification persistence, Wi-Fi/Bluetooth scope, settings
   migration, accessibility, and whether third-party notification capture is in
   scope.
-- Release work still requires packaging/uninstall policy, signing, Windows CI,
-  performance measurements, and security/licensing review.
+- Release work still requires packaging/uninstall policy, signing, a Windows
+  10/11 runtime test matrix, performance measurements, and security/licensing
+  review. The current workflow only builds/tests and uploads a preview artifact.
 
 ## Instructions for the next AI assistant
 

@@ -121,7 +121,8 @@ certification, or Windows compatibility certification.
 | Themes | Shared dark/light dynamic resources | No visual tests | No | Windows appearance/accessibility verification |
 | Startup | Per-user Run key command management | Command formatting tested | No | Registry, sign-in and failure/rollback runtime tests |
 | Hotkey | Parser and `RegisterHotKey` registration/replacement | Parser tested | No | Real conflict/replacement/cleanup behavior |
-| Installer/release | No | No | No | Installer, uninstaller, signing, update and Windows CI |
+| Preview package workflow | Configured: Windows x64 self-contained single-file publish and artifact upload | Automated tests run in workflow | No app runtime verification | Verify workflow artifact and test on Windows 10/11 |
+| Installer/release | No | No | No | Installer, uninstaller, signing, update and release process |
 
 ## 4. Audit findings and changes
 
@@ -145,6 +146,22 @@ certification, or Windows compatibility certification.
    `SetWindowPos` with `SWP_FRAMECHANGED` and no-move/no-size/no-z-order/
    no-activate flags. This correction compiles but still requires Windows
    runtime testing.
+
+### Packaging follow-up
+
+- `WindowsStartupManager` now resolves the app assembly in the
+  framework-dependent `dotnet` launch case using `AppContext.BaseDirectory`.
+  This avoids the IL3000 warning from `Assembly.Location` in single-file
+  publishing.
+- A Linux cross-publish produced
+  `src/Orbit.App/bin/Release/net10.0-windows/win-x64/publish/Orbit.App.exe`:
+  self-contained, single-file, PE32+ x86-64, 173,138,540 bytes (165.12 MiB).
+  Optional PDB files were also present; no DLL or JSON runtime sidecars were
+  present. The executable was not run on Windows.
+- `.github/workflows/windows-x64.yml` runs tests and publishes the same target
+  on a Windows runner, then uploads an `Orbit-Desktop-win-x64` artifact for 30
+  days. The workflow build does not launch the application. Its first GitHub
+  Actions run must be checked before claiming the hosted artifact succeeded.
 
 ### Reviewed; known limitations rather than defects
 
@@ -299,9 +316,11 @@ Do not mark an item passed merely because the project cross-builds.
 animation cost. Existing event-driven updates and bounded timers reduce
 unnecessary background work in source, but are not measurements.
 
-Release readiness is **not implemented**: no installer/uninstaller, signing,
-updater, Windows CI, schema migration policy, performance baseline, or
-Windows runtime sign-off exists.
+Release readiness is **incomplete**: a Windows x64 build/test/artifact workflow
+is configured, but there is no installer/uninstaller, signing, updater, schema
+migration policy, performance baseline, or Windows runtime sign-off. The
+workflow does not launch the app and cannot establish Windows runtime
+compatibility.
 
 ## 9. Git status
 

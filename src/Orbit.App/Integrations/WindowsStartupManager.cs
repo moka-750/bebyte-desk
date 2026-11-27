@@ -60,10 +60,16 @@ public sealed class WindowsStartupManager
         var executableName = Path.GetFileNameWithoutExtension(processPath);
         if (string.Equals(executableName, "dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            var assemblyPath = Assembly.GetEntryAssembly()?.Location;
-            if (string.IsNullOrWhiteSpace(assemblyPath))
+            var assemblyName = Assembly.GetEntryAssembly()?.GetName().Name;
+            if (string.IsNullOrWhiteSpace(assemblyName))
             {
-                throw new InvalidOperationException("Could not determine the Orbit assembly path.");
+                throw new InvalidOperationException("Could not determine the Orbit assembly name.");
+            }
+
+            var assemblyPath = Path.Combine(AppContext.BaseDirectory, $"{assemblyName}.dll");
+            if (!File.Exists(assemblyPath))
+            {
+                throw new FileNotFoundException("Could not locate the Orbit application assembly.", assemblyPath);
             }
 
             return StartupCommandFormatter.Format(processPath, assemblyPath);

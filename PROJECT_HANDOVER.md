@@ -3,8 +3,8 @@
 Inspection/update date: 2026-11-27
 Repository: `moka-750/bebyte-desk`
 Scope: implementation review, documentation corrections, and narrowly scoped
-reliability fixes for the source on `main`. No release or deployment is part of
-this work.
+reliability fixes for the source on `main`, plus a self-contained Windows x64
+preview build workflow. No public GitHub Release is part of this work.
 
 ### How status labels are used
 
@@ -195,9 +195,11 @@ keyboard/accessibility review, and visual theme switching tests on Windows.
 
 ### Phase 10 — Installer and release readiness
 
-**Status: missing.** No installer/uninstaller, code signing, updater, Windows
-CI, release policy, or performance baseline exists. The present fixes do not
-complete this phase.
+**Status: partial.** A Windows x64 workflow runs automated tests, publishes a
+self-contained single-file Release build, and uploads a 30-day Actions
+artifact. There is no installer/uninstaller, code signing, updater, release
+policy, Windows runtime test suite, or performance baseline. The workflow
+does not launch the application.
 
 ## 3. Technical Architecture
 
@@ -310,6 +312,33 @@ An earlier intermediate build exposed a duplicate exception handler and a
 nullable-reference warning. Both were corrected before the final clean build.
 This audit also refreshed cached extended window styles with
 `SetWindowPos(SWP_FRAMECHANGED)` after `SetWindowLongPtr`.
+The first single-file publish exposed IL3000 in `WindowsStartupManager`; it now
+resolves the framework-dependent assembly path through `AppContext.BaseDirectory`.
+The final publish completed without warnings.
+
+Release build and automated tests:
+
+```sh
+dotnet build Orbit.Desktop.slnx --configuration Release -p:EnableWindowsTargeting=true
+dotnet test Orbit.Desktop.slnx --configuration Release -p:EnableWindowsTargeting=true --no-build
+```
+
+Result: **Build succeeded with 0 warnings and 0 errors; 45 tests passed, 0
+failed, 0 skipped.**
+
+Windows x64 self-contained single-file publish from Linux Codespaces:
+
+```sh
+dotnet publish src/Orbit.App/Orbit.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableWindowsTargeting=true
+```
+
+Result: **Publish succeeded with 0 warnings.** Output is
+`src/Orbit.App/bin/Release/net10.0-windows/win-x64/publish/Orbit.App.exe`,
+173,138,540 bytes (165.12 MiB). `file` identifies it as a PE32+ x86-64
+Windows GUI executable. The publish folder also contains optional PDB debug
+symbols; no DLL or JSON runtime sidecars were present. The EXE is
+self-contained and single-file, but it was not run on Windows. The generated
+output is ignored by Git.
 
 NuGet vulnerability check:
 
@@ -361,7 +390,8 @@ systems; audio, brightness and battery also require appropriate hardware.
 - **Startup/runtime error handling:** known startup and cleanup failures are
   surfaced, but Windows failure paths and partial-construction cleanup have
   not been executed on Windows.
-- **Release:** no installer, signing, updater, Windows CI, or uninstall cleanup.
+- **Release:** the Windows artifact workflow is configured; there is no
+  installer, signing, updater, Windows runtime test suite, or uninstall cleanup.
 - **Performance/security:** no measurements. Pinned executable signatures are
   not checked; only local settings are stored and no cloud service is used.
 
@@ -398,7 +428,8 @@ systems; audio, brightness and battery also require appropriate hardware.
 ### Must fix before release
 
 - [ ] Installer/uninstaller, signing, versioning, upgrade and app-data policy.
-- [ ] Windows 10/11 CI and test matrix.
+- [ ] Expand the build workflow into a Windows 10/11 runtime test matrix; the
+  current workflow builds/tests and uploads an artifact but does not launch it.
 - [ ] Settings migration/recovery policy and startup cleanup on uninstall.
 - [ ] Accessibility/high-contrast review and user-facing diagnostic/logging
   strategy.
