@@ -1,0 +1,325 @@
+<Window x:Class="Orbit.App.ControlCenterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:Orbit.Core.Models;assembly=Orbit.Core"
+        Title="Orbit Control Center"
+        Width="450"
+        Height="700"
+        MinWidth="420"
+        MaxHeight="780"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="Manual">
+    <Window.Resources>
+        <Style x:Key="CenterButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#F3F4F6" />
+            <Setter Property="Background" Value="#242932" />
+            <Setter Property="BorderBrush" Value="#3A414C" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CenterCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E5E7EB" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="12">
+        <Border Background="#F011141A"
+                BorderBrush="#42FFFFFF"
+                BorderThickness="1"
+                CornerRadius="26">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24"
+                                  ShadowDepth="5"
+                                  Opacity="0.42"
+                                  Color="#000000" />
+            </Border.Effect>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="23,18,23,22">
+                    <Grid Margin="0,0,0,15"
+                          MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                        <StackPanel>
+                            <TextBlock Text="ORBIT"
+                                       Foreground="#6EE7B7"
+                                       FontSize="10"
+                                       FontWeight="Bold" />
+                            <TextBlock Text="Control Center"
+                                       Foreground="#F9FAFB"
+                                       FontSize="23"
+                                       FontWeight="SemiBold"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Style="{StaticResource CenterButton}"
+                                Padding="9,5"
+                                Content="Close"
+                                Click="Close_Click" />
+                    </Grid>
+
+                    <Border Background="#1B2027"
+                            BorderBrush="#303741"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="15"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="POWER"
+                                       Foreground="#9CA3AF"
+                                       FontSize="10"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding BatteryStatus}"
+                                       Foreground="#F3F4F6"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1B2027"
+                            BorderBrush="#303741"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="15"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Volume"
+                                           Foreground="#F3F4F6"
+                                           FontSize="14"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Volume, StringFormat={}{0:0}%}"
+                                           Foreground="#AAB1BB"
+                                           HorizontalAlignment="Right"
+                                           DockPanel.Dock="Right" />
+                            </DockPanel>
+                            <Slider Minimum="0"
+                                    Maximum="100"
+                                    Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding IsAudioAvailable}"
+                                    Margin="0,10,0,2" />
+                            <TextBlock Text="{Binding AudioStatus}"
+                                       Foreground="#9CA3AF"
+                                       FontSize="10"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1B2027"
+                            BorderBrush="#303741"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="15"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Brightness"
+                                           Foreground="#F3F4F6"
+                                           FontSize="14"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ElementName=BrightnessSlider, Path=Value, StringFormat={}{0:0}%}"
+                                           Foreground="#AAB1BB"
+                                           HorizontalAlignment="Right"
+                                           DockPanel.Dock="Right" />
+                            </DockPanel>
+                            <Slider x:Name="BrightnessSlider"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    Value="{Binding Brightness, Mode=OneWay}"
+                                    IsEnabled="{Binding IsBrightnessAvailable}"
+                                    PreviewMouseLeftButtonUp="BrightnessSlider_MouseUp"
+                                    PreviewKeyUp="BrightnessSlider_KeyUp"
+                                    Margin="0,10,0,2" />
+                            <TextBlock Text="{Binding BrightnessStatus}"
+                                       Foreground="#9CA3AF"
+                                       FontSize="10"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="QUICK SETTINGS"
+                               Foreground="#9CA3AF"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Margin="2,6,0,9" />
+                    <UniformGrid Columns="2" Rows="2" Margin="0,0,0,10">
+                        <Button Style="{StaticResource CenterButton}"
+                                Margin="0,0,5,5"
+                                Content="Wi-Fi settings"
+                                Tag="ms-settings:network-wifi"
+                                Click="OpenWindowsSettings_Click" />
+                        <Button Style="{StaticResource CenterButton}"
+                                Margin="5,0,0,5"
+                                Content="Bluetooth settings"
+                                Tag="ms-settings:bluetooth"
+                                Click="OpenWindowsSettings_Click" />
+                        <Button Style="{StaticResource CenterButton}"
+                                Margin="0,5,5,0"
+                                Content="Display settings"
+                                Tag="ms-settings:display"
+                                Click="OpenWindowsSettings_Click" />
+                        <Button Style="{StaticResource CenterButton}"
+                                Margin="5,5,0,0"
+                                Content="Sound settings"
+                                Tag="ms-settings:sound"
+                                Click="OpenWindowsSettings_Click" />
+                    </UniformGrid>
+                    <TextBlock Text="These buttons open the native Windows Settings pages."
+                               Foreground="#7D8591"
+                               FontSize="10"
+                               TextWrapping="Wrap"
+                               Margin="2,0,0,13" />
+
+                    <TextBlock Text="ORBIT COMPONENTS"
+                               Foreground="#9CA3AF"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Margin="2,0,0,7" />
+                    <Border Background="#1B2027"
+                            BorderBrush="#303741"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="15"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <CheckBox Content="Dynamic Island"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableIsland, Mode=TwoWay}" />
+                            <CheckBox Content="Control Center"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableControlCenter, Mode=TwoWay}" />
+                            <CheckBox Content="Notification previews"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableNotifications, Mode=TwoWay}" />
+                            <CheckBox Content="Orbit Dock"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableDock, Mode=TwoWay}" />
+                            <CheckBox Content="Orbit Widgets"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableWidgets, Mode=TwoWay}" />
+                            <CheckBox Content="Dock auto-hide"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding DockAutoHide, Mode=TwoWay}" />
+                            <CheckBox Content="Island animations"
+                                      Style="{StaticResource CenterCheckBox}"
+                                      IsChecked="{Binding EnableAnimations, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,5,0">
+                            <TextBlock Text="Theme"
+                                       Foreground="#AAB1BB"
+                                       FontSize="11"
+                                       Margin="2,0,0,5" />
+                            <ComboBox SelectedValue="{Binding Theme, Mode=TwoWay}"
+                                      SelectedValuePath="Tag">
+                                <ComboBoxItem Content="Dark"
+                                              Tag="{x:Static core:OrbitTheme.Dark}" />
+                                <ComboBoxItem Content="Light"
+                                              Tag="{x:Static core:OrbitTheme.Light}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                            <TextBlock Text="Island position"
+                                       Foreground="#AAB1BB"
+                                       FontSize="11"
+                                       Margin="2,0,0,5" />
+                            <ComboBox SelectedValue="{Binding IslandPosition, Mode=TwoWay}"
+                                      SelectedValuePath="Tag">
+                                <ComboBoxItem Content="Top center"
+                                              Tag="{x:Static core:IslandPosition.TopCenter}" />
+                                <ComboBoxItem Content="Top left"
+                                              Tag="{x:Static core:IslandPosition.TopLeft}" />
+                                <ComboBoxItem Content="Top right"
+                                              Tag="{x:Static core:IslandPosition.TopRight}" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <DockPanel Margin="2,0,2,2">
+                        <TextBlock Text="Island scale"
+                                   Foreground="#AAB1BB"
+                                   FontSize="11" />
+                        <TextBlock Text="{Binding ElementName=IslandScaleSlider, Path=Value, StringFormat={}{0:0.00}x}"
+                                   Foreground="#AAB1BB"
+                                   DockPanel.Dock="Right"
+                                   FontSize="11" />
+                    </DockPanel>
+                    <Slider x:Name="IslandScaleSlider"
+                            Minimum="0.75"
+                            Maximum="1.5"
+                            Value="{Binding IslandScale, Mode=OneWay}"
+                            PreviewMouseLeftButtonUp="IslandScaleSlider_MouseUp"
+                            PreviewKeyUp="IslandScaleSlider_KeyUp"
+                            Margin="0,5,0,13" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,5,0">
+                            <TextBlock Text="Dock position" Foreground="#AAB1BB" FontSize="11" Margin="2,0,0,5" />
+                            <ComboBox SelectedValue="{Binding DockPosition, Mode=TwoWay}" SelectedValuePath="Tag">
+                                <ComboBoxItem Content="Bottom" Tag="{x:Static core:DockPosition.Bottom}" />
+                                <ComboBoxItem Content="Left" Tag="{x:Static core:DockPosition.Left}" />
+                                <ComboBoxItem Content="Right" Tag="{x:Static core:DockPosition.Right}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                            <TextBlock Text="Control Center shortcut" Foreground="#AAB1BB" FontSize="11" Margin="2,0,0,5" />
+                            <TextBox Text="{Binding CenterActivationShortcut, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <CheckBox Content="Start Orbit with Windows"
+                              Style="{StaticResource CenterCheckBox}"
+                              IsChecked="{Binding StartWithWindows, Mode=TwoWay}"
+                              Margin="0,0,0,12" />
+                    <TextBlock Text="{Binding SettingsStatus}"
+                               Foreground="#8E97A3"
+                               FontSize="10"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding LaunchStatus}"
+                               Foreground="#FCA5A5"
+                               FontSize="10"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0" />
+                    <Button Style="{StaticResource CenterButton}"
+                            HorizontalAlignment="Stretch"
+                            Content="Exit Orbit Desktop"
+                            Margin="0,14,0,0"
+                            Click="Exit_Click" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

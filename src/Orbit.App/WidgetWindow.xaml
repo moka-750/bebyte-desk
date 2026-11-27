@@ -1,0 +1,16 @@
+<Window x:Class="Orbit.App.WidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Orbit Widgets" Width="300" Height="180"
+        WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual">
+    <Border Margin="12" Background="#F011141A" BorderBrush="#42FFFFFF" BorderThickness="1" CornerRadius="22" Padding="16">
+        <StackPanel>
+            <TextBlock Text="ORBIT WIDGET" Foreground="#6EE7B7" FontSize="10" FontWeight="Bold"/>
+            <TextBlock x:Name="TimeText" Foreground="#F9FAFB" FontSize="28" FontWeight="Light" Margin="0,8,0,0"/>
+            <TextBlock x:Name="PowerText" Foreground="#AAB1BB" FontSize="12" Margin="0,8,0,0"/>
+            <TextBlock Text="Local time and Windows power status" Foreground="#7D8591" FontSize="10" Margin="0,6,0,0"/>
+        </StackPanel>
+    </Border>
+</Window>
