@@ -3,5 +3,74 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/OrbitTheme.Dark.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="Button">
+                <Setter Property="Foreground" Value="{DynamicResource OrbitPrimaryText}" />
+                <Setter Property="Background" Value="{DynamicResource OrbitButtonBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource OrbitButtonBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="9,5" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="ButtonBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="10"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="ButtonBorder"
+                                            Property="BorderBrush"
+                                            Value="{DynamicResource OrbitAccent}" />
+                                    <Setter TargetName="ButtonBorder"
+                                            Property="BorderThickness"
+                                            Value="2" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ButtonBorder"
+                                            Property="BorderBrush"
+                                            Value="{DynamicResource OrbitAccent}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="ButtonBorder"
+                                            Property="Background"
+                                            Value="{DynamicResource OrbitAccent}" />
+                                    <Setter Property="Foreground"
+                                            Value="{DynamicResource OrbitWindowBackground}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.55" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="Foreground" Value="{DynamicResource OrbitPrimaryText}" />
+                <Setter Property="Background" Value="{DynamicResource OrbitCardBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource OrbitButtonBorder}" />
+                <Setter Property="CaretBrush" Value="{DynamicResource OrbitPrimaryText}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,5" />
+            </Style>
+            <Style TargetType="ComboBox">
+                <Setter Property="Foreground" Value="{DynamicResource OrbitPrimaryText}" />
+                <Setter Property="Background" Value="{DynamicResource OrbitCardBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource OrbitButtonBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="7,4" />
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

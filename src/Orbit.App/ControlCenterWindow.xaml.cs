@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using Microsoft.Win32;
 using Orbit.App.Integrations;
 using Orbit.App.Views;
 using Orbit.Core.Services;
@@ -25,7 +26,7 @@ public partial class ControlCenterWindow : Window
         {
             audioService = new WindowsAudioService();
         }
-        catch (COMException exception)
+        catch (ExternalException exception)
         {
             audioError = exception.Message;
         }
@@ -43,13 +44,29 @@ public partial class ControlCenterWindow : Window
             brightnessError = exception.Message;
         }
 
-        _viewModel = new ControlCenterViewModel(
-            settingsService,
-            islandService,
-            audioService,
-            brightnessService,
-            audioError,
-            brightnessError);
+        try
+        {
+            _viewModel = new ControlCenterViewModel(
+                settingsService,
+                islandService,
+                audioService,
+                brightnessService,
+                audioError,
+                brightnessError);
+        }
+        catch (Exception initializationError)
+        {
+            var cleanupErrors = new List<Exception> { initializationError };
+            TryDispose(audioService, cleanupErrors);
+            TryDispose(brightnessService, cleanupErrors);
+            if (cleanupErrors.Count > 1)
+            {
+                throw new AggregateException("Control Center initialization and cleanup both failed.", cleanupErrors);
+            }
+
+            throw;
+        }
+
         DataContext = _viewModel;
         Closed += (_, _) => DisposeControls();
     }
@@ -109,6 +126,44 @@ public partial class ControlCenterWindow : Window
         }
     }
 
+    private void AddPinnedApplication_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            CheckFileExists = true,
+            Multiselect = false,
+            Filter = "Applications and shortcuts (*.exe;*.lnk)|*.exe;*.lnk"
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            _viewModel.AddPinnedApplication(dialog.FileName);
+        }
+    }
+
+    private void RemovePinnedApplication_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string path })
+        {
+            _viewModel.RemovePinnedApplication(path);
+        }
+    }
+
+    private void MovePinnedApplicationUp_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string path })
+        {
+            _viewModel.MovePinnedApplication(path, -1);
+        }
+    }
+
+    private void MovePinnedApplicationDown_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string path })
+        {
+            _viewModel.MovePinnedApplication(path, 1);
+        }
+    }
+
     private void Exit_Click(object sender, RoutedEventArgs e)
     {
         _exitOrbit();
@@ -120,15 +175,15 @@ public partial class ControlCenterWindow : Window
         {
             _viewModel.Dispose();
         }
-        catch (COMException exception)
-        {
-            ShowCleanupError(exception);
-        }
-        catch (System.ComponentModel.Win32Exception exception)
+        catch (ExternalException exception)
         {
             ShowCleanupError(exception);
         }
         catch (AggregateException exception)
+        {
+            ShowCleanupError(exception);
+        }
+        catch (InvalidOperationException exception)
         {
             ShowCleanupError(exception);
         }
@@ -141,5 +196,18 @@ public partial class ControlCenterWindow : Window
             "Orbit Desktop",
             System.Windows.MessageBoxButton.OK,
             System.Windows.MessageBoxImage.Warning);
+    }
+
+    private static void TryDispose(IDisposable? resource, ICollection<Exception> errors)
+    {
+        try
+        {
+            resource?.Dispose();
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or AggregateException or InvalidOperationException)
+        {
+            errors.Add(exception);
+        }
     }
 }

@@ -4,8 +4,6 @@
         Title="Orbit Island"
         Width="430"
         Height="92"
-        MinWidth="320"
-        MinHeight="76"
         MaxWidth="720"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -18,9 +16,9 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <Style x:Key="QuietButton" TargetType="Button">
-            <Setter Property="Foreground" Value="#F3F4F6" />
-            <Setter Property="Background" Value="#20242A" />
-            <Setter Property="BorderBrush" Value="#343A42" />
+            <Setter Property="Foreground" Value="{DynamicResource OrbitPrimaryText}" />
+            <Setter Property="Background" Value="{DynamicResource OrbitButtonBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OrbitButtonBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="12,7" />
             <Setter Property="FontSize" Value="12" />
@@ -28,7 +26,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="12"
@@ -36,6 +35,28 @@
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource OrbitAccent}" />
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderThickness"
+                                        Value="2" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource OrbitAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Background"
+                                        Value="{DynamicResource OrbitAccent}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource OrbitWindowBackground}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -43,8 +64,8 @@
     </Window.Resources>
     <Grid x:Name="IslandSurface" Margin="8">
         <Border x:Name="IslandBorder"
-                Background="#ED111419"
-                BorderBrush="#42FFFFFF"
+                Background="{DynamicResource OrbitIslandBackground}"
+                BorderBrush="{DynamicResource OrbitSurfaceBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="32"
                 Padding="20,12">
@@ -66,10 +87,12 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0"
+                            Style="{x:Null}"
                             HorizontalContentAlignment="Stretch"
                             Background="Transparent"
                             BorderThickness="0"
                             Padding="0"
+                            AutomationProperties.Name="{Binding ExpandButtonAutomationName}"
                             Click="ToggleExpanded_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -80,10 +103,10 @@
                                         VerticalAlignment="Center">
                                 <Ellipse Width="8"
                                          Height="8"
-                                         Fill="#6EE7B7"
+                                         Fill="{DynamicResource OrbitAccent}"
                                          Margin="0,0,9,0" />
                                 <TextBlock Text="ORBIT"
-                                           Foreground="#A1A7B0"
+                                           Foreground="{DynamicResource OrbitMutedText}"
                                            FontSize="10"
                                            FontWeight="SemiBold"
                                            VerticalAlignment="Center" />
@@ -94,14 +117,14 @@
                                         VerticalAlignment="Center">
                                 <TextBlock x:Name="HeaderTimeText"
                                            Text="{Binding TimeText}"
-                                           Foreground="#FFFFFF"
+                                           Foreground="{DynamicResource OrbitPrimaryText}"
                                            FontSize="18"
                                            FontWeight="SemiBold"
                                            Margin="0,0,10,0"
                                            VerticalAlignment="Center" />
                                 <TextBlock x:Name="HeaderBatteryText"
                                            Text="{Binding BatteryText}"
-                                           Foreground="#C5CAD1"
+                                           Foreground="{DynamicResource OrbitSecondaryText}"
                                            FontSize="12"
                                            VerticalAlignment="Center" />
                             </StackPanel>
@@ -112,6 +135,7 @@
                             Margin="12,0,0,0"
                             Padding="9,5"
                             Content="{Binding ExpandLabel}"
+                            AutomationProperties.Name="{Binding ExpandButtonAutomationName}"
                             Click="ToggleExpanded_Click" />
                 </Grid>
                 <Grid Grid.Row="1"
@@ -129,39 +153,39 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock x:Name="ExpandedDateText"
                                        Text="{Binding DateText}"
-                                       Foreground="#F3F4F6"
+                                       Foreground="{DynamicResource OrbitPrimaryText}"
                                        FontSize="15"
                                        FontWeight="SemiBold" />
                             <TextBlock x:Name="ExpandedPowerText"
                                        Text="{Binding PowerText}"
-                                       Foreground="#9CA3AF"
+                                       Foreground="{DynamicResource OrbitSecondaryText}"
                                        FontSize="11"
                                        Margin="0,3,0,0" />
                         </StackPanel>
                         <TextBlock x:Name="ExpandedTimeText"
                                    Grid.Column="1"
                                    Text="{Binding TimeText}"
-                                   Foreground="#FFFFFF"
+                                   Foreground="{DynamicResource OrbitPrimaryText}"
                                    FontSize="28"
                                    FontWeight="Light"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center" />
                     </Grid>
                     <Border Grid.Row="1"
-                            Background="#181C22"
-                            BorderBrush="#262C34"
+                            Background="{DynamicResource OrbitCardBackground}"
+                            BorderBrush="{DynamicResource OrbitCardBorder}"
                             BorderThickness="1"
                             CornerRadius="15"
                             Padding="12,9"
                             Margin="0,12,0,0">
                         <StackPanel>
                             <TextBlock Text="{Binding NotificationTitle}"
-                                       Foreground="#F3F4F6"
+                                       Foreground="{DynamicResource OrbitPrimaryText}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock Text="{Binding NotificationMessage}"
-                                       Foreground="#A6ADB7"
+                                       Foreground="{DynamicResource OrbitSecondaryText}"
                                        FontSize="11"
                                        Margin="0,3,0,0"
                                        TextTrimming="CharacterEllipsis" />

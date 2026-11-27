@@ -6,20 +6,25 @@
         WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True"
-        ShowActivated="False" WindowStartupLocation="Manual">
-    <Border x:Name="DockSurface" Margin="8" Background="#E8171B22" BorderBrush="#42FFFFFF"
+        ShowActivated="False" WindowStartupLocation="Manual"
+        MouseEnter="Dock_MouseEnter"
+        MouseLeave="Dock_MouseLeave">
+    <Window.Resources>
+        <ItemsPanelTemplate x:Key="HorizontalDockItemsPanel">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="VerticalDockItemsPanel">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center"/>
+        </ItemsPanelTemplate>
+    </Window.Resources>
+    <Border x:Name="DockSurface" Margin="8" Background="{DynamicResource OrbitDockBackground}" BorderBrush="{DynamicResource OrbitSurfaceBorderBrush}"
             BorderThickness="1" CornerRadius="22" Padding="10">
         <ItemsControl x:Name="DockItems">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel x:Name="DockPanel" Orientation="Horizontal" HorizontalAlignment="Center"/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Button Width="58" Height="58" Margin="4" Click="PinnedApp_Click" Tag="{Binding ExecutablePath}"
-                            ToolTip="{Binding Name}" Background="#252A32" BorderBrush="#3A414C" BorderThickness="1"
-                            Foreground="#F3F4F6" Cursor="Hand">
+                            ToolTip="{Binding Name}" Background="{DynamicResource OrbitDockItemBackground}" BorderBrush="{DynamicResource OrbitButtonBorder}" BorderThickness="1"
+                            Foreground="{DynamicResource OrbitPrimaryText}" Cursor="Hand">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextAlignment="Center"
                                    TextWrapping="Wrap" FontSize="10"/>
                     </Button>

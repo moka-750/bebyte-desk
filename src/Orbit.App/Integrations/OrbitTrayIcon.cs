@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using Forms = System.Windows.Forms;
 using Orbit.Core.Models;
 using Orbit.Core.Services;
@@ -55,9 +56,14 @@ public sealed class OrbitTrayIcon : IDisposable
         _disposed = true;
         _islandService.StatusChanged -= IslandService_StatusChanged;
         _notifyIcon.DoubleClick -= NotifyIcon_DoubleClick;
-        _notifyIcon.Visible = false;
-        _notifyIcon.Dispose();
-        _menu.Dispose();
+        var errors = new List<Exception>();
+        TryCleanup(() => _notifyIcon.Visible = false, errors);
+        TryCleanup(_notifyIcon.Dispose, errors);
+        TryCleanup(_menu.Dispose, errors);
+        if (errors.Count > 0)
+        {
+            throw new AggregateException("The Orbit tray icon could not be fully disposed.", errors);
+        }
     }
 
     private void NotifyIcon_DoubleClick(object? sender, EventArgs e)
@@ -92,5 +98,18 @@ public sealed class OrbitTrayIcon : IDisposable
             notification.Title,
             notification.Message,
             Forms.ToolTipIcon.Info);
+    }
+
+    private static void TryCleanup(Action cleanup, ICollection<Exception> errors)
+    {
+        try
+        {
+            cleanup();
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or InvalidOperationException or ArgumentException)
+        {
+            errors.Add(exception);
+        }
     }
 }

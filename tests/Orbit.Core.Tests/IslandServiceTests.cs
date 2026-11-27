@@ -67,4 +67,90 @@ public sealed class IslandServiceTests
         service.Clear();
         Assert.Empty(service.Notifications);
     }
+
+    [Fact]
+    public void NotificationServiceDoesNotPublishWhenDisabled()
+    {
+        var service = new NotificationService();
+        var changeCount = 0;
+        service.NotificationsChanged += _ => changeCount++;
+
+        var result = service.AddIfEnabled(
+            isEnabled: false,
+            "Hidden",
+            "Notifications are disabled.");
+
+        Assert.Null(result);
+        Assert.Empty(service.Notifications);
+        Assert.Equal(0, changeCount);
+    }
+
+    [Fact]
+    public void NotificationServicePublishesWhenEnabledAndDismissesById()
+    {
+        var service = new NotificationService();
+        var changeCount = 0;
+        service.NotificationsChanged += _ => changeCount++;
+
+        var added = service.AddIfEnabled(
+            isEnabled: true,
+            "Visible",
+            "Notifications are enabled.");
+
+        Assert.NotNull(added);
+        Assert.Single(service.Notifications);
+        Assert.True(service.Dismiss(added!.Id!));
+        Assert.Empty(service.Notifications);
+        Assert.Equal(2, changeCount);
+    }
+
+    [Fact]
+    public void NotificationServiceDismissReturnsFalseForUnknownIdWithoutPublishing()
+    {
+        var service = new NotificationService();
+        var changeCount = 0;
+        service.NotificationsChanged += _ => changeCount++;
+
+        Assert.False(service.Dismiss("unknown"));
+        Assert.Equal(0, changeCount);
+    }
+
+    [Fact]
+    public void SingleInstanceGuardAllowsOnlyOneOwnerAndCanBeReacquiredAfterDisposal()
+    {
+        var mutexName = $"Orbit.Tests.{Guid.NewGuid():N}";
+        using var primary = new SingleInstanceGuard(mutexName);
+        Assert.True(primary.IsPrimaryInstance);
+
+        var secondaryIsPrimary = true;
+        var secondaryThread = new Thread(() =>
+        {
+            using var secondary = new SingleInstanceGuard(mutexName);
+            secondaryIsPrimary = secondary.IsPrimaryInstance;
+        });
+        secondaryThread.Start();
+        Assert.True(secondaryThread.Join(TimeSpan.FromSeconds(5)));
+        Assert.False(secondaryIsPrimary);
+
+        primary.Dispose();
+        using var replacement = new SingleInstanceGuard(mutexName);
+        Assert.True(replacement.IsPrimaryInstance);
+    }
+
+    [Fact]
+    public void SingleInstanceGuardRecoversAnAbandonedMutex()
+    {
+        var mutexName = $"Orbit.Tests.Abandoned.{Guid.NewGuid():N}";
+        var ownerThread = new Thread(() =>
+        {
+            using var mutex = new Mutex(initiallyOwned: false, mutexName);
+            mutex.WaitOne();
+        });
+
+        ownerThread.Start();
+        Assert.True(ownerThread.Join(TimeSpan.FromSeconds(5)));
+
+        using var recovered = new SingleInstanceGuard(mutexName);
+        Assert.True(recovered.IsPrimaryInstance);
+    }
 }

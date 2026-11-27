@@ -5,37 +5,59 @@
         Width="390" Height="560"
         WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent"
-        ShowInTaskbar="False" Topmost="True">
+        ShowInTaskbar="False" Topmost="True"
+        KeyDown="Window_KeyDown">
     <Grid Margin="12">
-        <Border Background="#F011141A" BorderBrush="#42FFFFFF" BorderThickness="1" CornerRadius="24" Padding="18">
+        <Border Background="{DynamicResource OrbitWindowBackground}" BorderBrush="{DynamicResource OrbitSurfaceBorderBrush}" BorderThickness="1" CornerRadius="24" Padding="18">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="ORBIT" Foreground="#6EE7B7" FontSize="10" FontWeight="Bold"/>
-                        <TextBlock Text="Notifications" Foreground="#F9FAFB" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock Text="ORBIT" Foreground="{DynamicResource OrbitAccent}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="Notifications" Foreground="{DynamicResource OrbitPrimaryText}" FontSize="22" FontWeight="SemiBold"/>
                     </StackPanel>
-                    <Button HorizontalAlignment="Right" Width="64" Height="30" Content="Clear" Click="Clear_Click"/>
-                </DockPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="NotificationList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="#1B2027" BorderBrush="#303741" BorderThickness="1" CornerRadius="16"
-                                        Padding="13" Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                        <TextBlock Text="{Binding Title}" Foreground="#F3F4F6" FontWeight="SemiBold"/>
-                                        <TextBlock Grid.Row="1" Text="{Binding Message}" Foreground="#AAB1BB" TextWrapping="Wrap" Margin="0,5,0,4"/>
-                                        <DockPanel Grid.Row="2">
-                                            <TextBlock Text="{Binding Category}" Foreground="#6EE7B7" FontSize="10"/>
-                                            <TextBlock Text="{Binding TimeText}" Foreground="#7D8591" FontSize="10" HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Width="64" Height="30" Content="Clear" Click="Clear_Click" Margin="0,0,6,0"/>
+                        <Button Width="64" Height="30" Content="Close" Click="Close_Click"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <ScrollViewer x:Name="NotificationScrollViewer" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="NotificationList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource OrbitCardBackground}" BorderBrush="{DynamicResource OrbitCardBorder}" BorderThickness="1" CornerRadius="16"
+                                            Padding="13" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource OrbitPrimaryText}" FontWeight="SemiBold"/>
+                                            <TextBlock Grid.Row="1" Text="{Binding Message}" Foreground="{DynamicResource OrbitSecondaryText}" TextWrapping="Wrap" Margin="0,5,0,4"/>
+                                            <DockPanel Grid.Row="2" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding Category}" Foreground="{DynamicResource OrbitAccent}" FontSize="10"/>
+                                                <TextBlock Text="{Binding TimeText}" Foreground="{DynamicResource OrbitMutedText}" FontSize="10" HorizontalAlignment="Right"/>
+                                            </DockPanel>
+                                            <Button Grid.Row="3"
+                                                    Content="Dismiss"
+                                                    Tag="{Binding Id}"
+                                                    HorizontalAlignment="Right"
+                                                    Padding="8,3"
+                                                    Click="Dismiss_Click"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock x:Name="EmptyState"
+                               Text="No Orbit notifications"
+                               Foreground="{DynamicResource OrbitSecondaryText}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"/>
+                </Grid>
             </DockPanel>
         </Border>
     </Grid>

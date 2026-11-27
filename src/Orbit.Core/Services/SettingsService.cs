@@ -60,6 +60,8 @@ public sealed class SettingsService
         SettingsSchemaVersion = settings.SettingsSchemaVersion,
         DockPosition = settings.DockPosition,
         DockAutoHide = settings.DockAutoHide,
+        DockMonitorDeviceName = settings.DockMonitorDeviceName,
+        WidgetMonitorDeviceName = settings.WidgetMonitorDeviceName,
         CenterActivationShortcut = settings.CenterActivationShortcut,
         PinnedApplications = settings.PinnedApplications
             .Select(application => new PinnedApplication(application.Name, application.ExecutablePath))

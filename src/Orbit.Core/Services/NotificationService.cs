@@ -62,6 +62,15 @@ public sealed class NotificationService
         return notification;
     }
 
+    public OrbitNotification? AddIfEnabled(
+        bool isEnabled,
+        string title,
+        string message,
+        NotificationCategory category = NotificationCategory.General)
+    {
+        return isEnabled ? Add(title, message, category) : null;
+    }
+
     public bool Dismiss(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);

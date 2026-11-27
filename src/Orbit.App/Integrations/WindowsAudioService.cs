@@ -33,23 +33,32 @@ public sealed class WindowsAudioService : IDisposable
             callback = new AudioEndpointVolumeCallback(OnVolumeChanged);
             Check(endpointVolume.RegisterControlChangeNotify(callback));
         }
-        catch
+        catch (Exception initializationError)
         {
+            var cleanupErrors = new List<Exception>();
             if (endpointVolume is not null)
             {
-                ReleaseComObject(endpointVolume);
+                TryReleaseComObject(endpointVolume, cleanupErrors);
             }
             else if (activatedEndpoint is not null)
             {
-                ReleaseComObject(activatedEndpoint);
+                TryReleaseComObject(activatedEndpoint, cleanupErrors);
             }
 
             if (device is not null)
             {
-                ReleaseComObject(device);
+                TryReleaseComObject(device, cleanupErrors);
             }
 
-            ReleaseComObject(enumerator);
+            TryReleaseComObject(enumerator, cleanupErrors);
+            if (cleanupErrors.Count > 0)
+            {
+                cleanupErrors.Insert(0, initializationError);
+                throw new AggregateException(
+                    "Audio initialization and cleanup both failed.",
+                    cleanupErrors);
+            }
+
             throw;
         }
 
@@ -67,6 +76,7 @@ public sealed class WindowsAudioService : IDisposable
     {
         get
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Check(_endpointVolume.GetMasterVolumeLevelScalar(out var volume));
             return Math.Clamp(volume, 0f, 1f);
         }
@@ -75,6 +85,11 @@ public sealed class WindowsAudioService : IDisposable
     public void SetVolume(float volume)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!float.IsFinite(volume))
+        {
+            throw new ArgumentOutOfRangeException(nameof(volume), "Volume must be finite.");
+        }
+
         var context = EventContext;
         Check(_endpointVolume.SetMasterVolumeLevelScalar(Math.Clamp(volume, 0f, 1f), ref context));
     }
@@ -87,15 +102,39 @@ public sealed class WindowsAudioService : IDisposable
         }
 
         _disposed = true;
-        var result = _endpointVolume.UnregisterControlChangeNotify(_callback);
-        ReleaseComObject(_endpointVolume);
-        ReleaseComObject(_device);
-        ReleaseComObject(_enumerator);
-        Check(result);
+        var errors = new List<Exception>();
+        try
+        {
+            Check(_endpointVolume.UnregisterControlChangeNotify(_callback));
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or InvalidOperationException)
+        {
+            errors.Add(exception);
+        }
+
+        TryReleaseComObject(_endpointVolume, errors);
+        TryReleaseComObject(_device, errors);
+        TryReleaseComObject(_enumerator, errors);
+
+        if (errors.Count == 1)
+        {
+            throw errors[0];
+        }
+
+        if (errors.Count > 1)
+        {
+            throw new AggregateException("One or more audio resources could not be released.", errors);
+        }
     }
 
     private void OnVolumeChanged(float volume)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         VolumeChanged?.Invoke(volume);
     }
 
@@ -109,6 +148,19 @@ public sealed class WindowsAudioService : IDisposable
         if (Marshal.IsComObject(instance))
         {
             Marshal.ReleaseComObject(instance);
+        }
+    }
+
+    private static void TryReleaseComObject(object instance, ICollection<Exception> errors)
+    {
+        try
+        {
+            ReleaseComObject(instance);
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or InvalidOperationException)
+        {
+            errors.Add(exception);
         }
     }
 

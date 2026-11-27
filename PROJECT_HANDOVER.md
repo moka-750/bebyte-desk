@@ -1,955 +1,492 @@
-# Orbit Desktop — Complete Technical Handover Report
+# Orbit Desktop — Technical Handover
 
-Inspection date: 2026-11-27
+Inspection/update date: 2026-11-27
 Repository: `moka-750/bebyte-desk`
-Report scope: repository source, configuration, tests, documentation, build state,
-and Git state observed in the Codespaces workspace.
+Scope: existing project and MVP repairs implemented locally in this workspace. No
+commit, push, publish, or deployment was performed.
 
 ## 1. Project Overview
 
-Orbit Desktop is intended to be an offline-first, lightweight Windows 10/11
-desktop enhancement layer inspired by selected iOS/macOS interface concepts.
-It is designed to coexist with Windows Explorer and must not replace or modify
-Windows shell files or shell settings.
+Orbit Desktop is intended to be a lightweight, offline-first Windows 10/11
+desktop enhancement that coexists with Windows Explorer. It must not replace
+Windows Shell or modify critical Windows files. Planned surfaces include Orbit
+Core, a Dynamic Island, Control Center, notifications, Dock, widgets, settings,
+and release packaging.
 
-Planned product areas are Orbit Core, Dynamic Island, Orbit Control Center,
-Notifications, Dock, Widgets, Settings/Themes, startup integration, and
-eventual release packaging. The application targets 4 GB RAM and older Intel
-Core i3 systems as design constraints, but no performance measurements exist.
+### Technologies and structure
 
-### Technologies
+- C#, .NET 10 (`net10.0` Core and `net10.0-windows` WPF application).
+- WPF for the desktop UI; Windows Forms is enabled for the notification-area
+  tray icon and monitor enumeration.
+- xUnit tests in `tests/Orbit.Core.Tests`.
+- No third-party App/Core package dependencies; test dependencies are xUnit and
+  Microsoft.NET.Test.Sdk.
+- Local JSON settings at `%LOCALAPPDATA%/Orbit Desktop/settings.json`.
+- No Electron, Chromium, cloud service, paid API, installer, or updater.
 
-- Language: C#
-- Runtime: .NET 10, SDK observed as `10.0.403`
-- Desktop UI: WPF
-- App target: `net10.0-windows`
-- Core target: `net10.0`
-- Test framework: xUnit 2.9.3
-- Test SDK: Microsoft.NET.Test.Sdk 17.14.1
-- Native framework support: Windows Forms is used for the notification-area
-  tray icon.
-- Dependencies: no third-party runtime/package dependencies in App or Core.
-- Persistence: local JSON in
-  `%LOCALAPPDATA%/Orbit Desktop/settings.json`
-- No Electron, Chromium, web wrapper, SQLite, cloud service, paid API, or
-  external framework is used.
+Solution: `Orbit.Desktop.slnx`, containing:
 
-### Architecture
+- `src/Orbit.App/Orbit.App.csproj`: WPF WinExe and Windows Forms integration.
+- `src/Orbit.Core/Orbit.Core.csproj`: platform-neutral models/services.
+- `tests/Orbit.Core.Tests/Orbit.Core.Tests.csproj`: automated Core tests.
 
-The repository is divided into platform-neutral Core state and Windows-specific
-WPF/App integration:
+Main App areas are `App.xaml(.cs)`, WPF windows and view models under
+`src/Orbit.App`, plus Windows integrations under
+`src/Orbit.App/Integrations`. Core models and services are under
+`src/Orbit.Core/Models` and `src/Orbit.Core/Services`.
 
-- `src/Orbit.Core`: settings models, immutable status model, notification
-  model, settings persistence, Island state, and notification history.
-- `src/Orbit.App`: WPF windows, view models, Win32/COM/DXVA2 integration,
-  tray icon, startup registration, and application lifecycle.
-- `tests/Orbit.Core.Tests`: Core unit tests.
+## 2. Development Phases 1–10
 
-The solution `Orbit.Desktop.slnx` contains:
-
-- `src/Orbit.App/Orbit.App.csproj`
-- `src/Orbit.Core/Orbit.Core.csproj`
-- `tests/Orbit.Core.Tests/Orbit.Core.Tests.csproj`
-
-Relevant project configuration:
-
-- `src/Orbit.App/Orbit.App.csproj`: WinExe, WPF and Windows Forms enabled,
-  project reference to Orbit.Core.
-- `src/Orbit.Core/Orbit.Core.csproj`: platform-neutral library.
-- `tests/Orbit.Core.Tests/Orbit.Core.Tests.csproj`: xUnit test project.
-- `.gitignore`: excludes `bin/`, `obj/`, `.vs/`, and Visual Studio user files.
-
-## 2. Completed Work
-
-The following descriptions distinguish source implementation from actual
-Windows runtime verification. No Windows feature is marked working merely
-because it cross-compiles.
+Status distinguishes source implementation and automated Core coverage from
+runtime behavior. The WPF/Windows-specific parts have not been executed on
+Windows in this session.
 
 ### Phase 1 — Architecture and Orbit Core
 
-Status: implemented at source/unit-test level; Windows behavior unverified.
+**Status: implemented at source/Core-test level.**
 
-Implemented:
+- `OrbitSettings`, `OrbitStatus`, `OrbitNotification`, and related enums define
+  validated settings and state.
+- `SettingsService` copies, validates, saves, and publishes changed settings.
+- `JsonSettingsStore` reads/writes local JSON, using a temporary file and
+  replacement for saving. It now supports explicit backup of an existing
+  invalid settings file.
+- `IslandService` holds status and publishes changes; `NotificationService`
+  manages a bounded in-memory notification list.
+- Tests cover state, settings, notification enablement/dismissal, persistence,
+  and helpers. Current Core suite: 43 passing tests.
 
-- Typed settings models in
-  [OrbitSettings.cs](/workspaces/bebyte-desk/src/Orbit.Core/Models/OrbitSettings.cs).
-- Immutable status snapshot in
-  [OrbitStatus.cs](/workspaces/bebyte-desk/src/Orbit.Core/Models/OrbitStatus.cs).
-- Notification model and categories in
-  [OrbitNotification.cs](/workspaces/bebyte-desk/src/Orbit.Core/Models/OrbitNotification.cs).
-- Thread-safe Island state and status-change events in
-  [IslandService.cs](/workspaces/bebyte-desk/src/Orbit.Core/Services/IslandService.cs).
-- Validated settings copy/update/event behavior in
-  [SettingsService.cs](/workspaces/bebyte-desk/src/Orbit.Core/Services/SettingsService.cs).
-- Atomic JSON persistence in
-  [JsonSettingsStore.cs](/workspaces/bebyte-desk/src/Orbit.Core/Services/JsonSettingsStore.cs)
-  using a temporary sibling file and `File.Move(..., overwrite: true)`.
-- Independent enablement fields for Island, Control Center, Notifications,
-  Dock, and Widgets.
-
-What works in practice:
-
-- Core settings validation and persistence behavior is exercised by xUnit tests
-  in [SettingsServiceTests.cs](/workspaces/bebyte-desk/tests/Orbit.Core.Tests/SettingsServiceTests.cs).
-- Island status transitions and notification/battery state behavior are exercised
-  by [IslandServiceTests.cs](/workspaces/bebyte-desk/tests/Orbit.Core.Tests/IslandServiceTests.cs).
-
-Partial/missing:
-
-- No settings migration framework; schema version 1 is only range-checked.
-- No repository diagnostics or service container abstraction.
-- No release schema migration policy or app-data reset policy.
+**Still missing:** schema migration, notification persistence, logging/diagnostic
+facilities, and an App-wide service composition abstraction.
 
 ### Phase 2 — Dynamic Island
 
-Status: source implemented; not run or visually verified on Windows.
+**Status: implemented in source; Windows UI/runtime unverified.**
 
-Implemented:
+- `MainWindow.xaml(.cs)` and `Views/IslandViewModel.cs` implement the Island
+  surface, positioning, scaling, expand/collapse, preview card, and local time.
+- Time refresh is minute-aligned and also handles Windows time-change events.
+- Power data comes from shared `IslandService` state.
 
-- WPF window in
-  [MainWindow.xaml](/workspaces/bebyte-desk/src/Orbit.App/MainWindow.xaml)
-  and [MainWindow.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/MainWindow.xaml.cs).
-- MVVM state in
-  [IslandViewModel.cs](/workspaces/bebyte-desk/src/Orbit.App/Views/IslandViewModel.cs).
-- Collapsed/expanded state and easing animation.
-- Top-center, top-left, and top-right placement.
-- Island scale and dark/light theme rendering.
-- Minute-aligned `DispatcherTimer` for local time.
-- `Microsoft.Win32.SystemEvents.TimeChanged` handling.
-- Battery and power text from `OrbitStatus`.
-- Notification preview card.
+**Partial/missing:** no native Acrylic/Mica; no Windows visual/DPI verification;
+notification previews are Orbit-generated rather than captured from other apps.
 
-What works in practice:
+### Phase 3 — Initial Windows integration
 
-- Core expansion, state, and battery behavior has passing unit coverage.
-- Cross-compilation confirms that XAML and C# compile, not runtime behavior.
+**Status: implemented in source; Windows runtime unverified.**
 
-Partial/missing:
+- `Integrations/WindowsPowerMonitor.cs`: `GetSystemPowerStatus` and power
+  broadcast handling.
+- `Integrations/WindowsStartupManager.cs`: current-user Run registry key.
+- `Integrations/OrbitWindowBehavior.cs`: window styles and display behavior.
+- `Integrations/OrbitTrayIcon.cs`: notification-area menu and balloon support.
+- `App.xaml.cs`: single-instance named mutex, lifecycle wiring, startup, hotkey,
+  theme and service coordination.
 
-- Native Acrylic/Mica is not implemented; the surface is translucent WPF with
-  a brush and drop shadow.
-- No Windows runtime visual or position validation.
-- No actual notification producer workflow beyond calling
-  `IslandService.ShowNotification`.
-- No per-monitor DPI-specific placement validation.
+**Partial/missing:** all Windows API behavior requires real Windows validation;
+startup uninstall cleanup and release packaging are absent.
 
-### Phase 3 — Initial Windows System Integration
+### Phase 4 — Initial Control Center
 
-Status: source implemented; not run on Windows.
+**Status: implemented in source; hardware and UI runtime unverified.**
 
-Implemented:
+- `ControlCenterWindow.xaml(.cs)` and `Views/ControlCenterViewModel.cs` provide
+  settings and system control UI.
+- `Integrations/WindowsAudioService.cs` uses Core Audio COM; brightness uses
+  DXVA2/DDC-CI through `WindowsBrightnessService.cs`.
+- Wi-Fi/Bluetooth buttons open native Settings pages; they do not directly
+  query or switch radios.
 
-- Event-driven power status via `GetSystemPowerStatus`,
-  `WM_POWERBROADCAST/PBT_APM_POWER_STATUS_CHANGE`, and resume messages in
-  [WindowsPowerMonitor.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/WindowsPowerMonitor.cs).
-- Per-user startup registry management in
-  [WindowsStartupManager.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/WindowsStartupManager.cs).
-- Window style and display-change behavior in
-  [OrbitWindowBehavior.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/OrbitWindowBehavior.cs).
-- Notification-area tray icon and menu in
-  [OrbitTrayIcon.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/OrbitTrayIcon.cs).
-- Closing the Island hides it rather than shutting the process.
-- Lifecycle cleanup for power, tray, window, and component subscriptions.
-
-What works in practice:
-
-- Source cross-compiles.
-- P/Invoke signatures and Win32 behavior have not been executed.
-
-Partial/missing:
-
-- No single-instance protection.
-- No installer or startup rollback policy.
-- Startup command behavior for `dotnet run` and published executables differs
-  and has not been verified.
-- No full tray state synchronization for component toggles.
-
-### Phase 4 — Initial Orbit Control Center
-
-Status: source implemented; Windows hardware/API validation pending.
-
-Implemented:
-
-- WPF Control Center in
-  [ControlCenterWindow.xaml](/workspaces/bebyte-desk/src/Orbit.App/ControlCenterWindow.xaml)
-  and [ControlCenterWindow.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/ControlCenterWindow.xaml.cs).
-- Binding and command logic in
-  [ControlCenterViewModel.cs](/workspaces/bebyte-desk/src/Orbit.App/Views/ControlCenterViewModel.cs).
-- Master output volume through Core Audio in
-  [WindowsAudioService.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/WindowsAudioService.cs).
-- DDC/CI brightness in
-  [WindowsBrightnessService.cs](/workspaces/bebyte-desk/src/Orbit.App/Integrations/WindowsBrightnessService.cs).
-- Battery/power status display.
-- Wi-Fi, Bluetooth, display, and sound buttons that launch `ms-settings:` URIs.
-- Component toggles, theme, Island position/scale, startup, and animation settings.
-
-What works in practice:
-
-- Cross-compiles.
-- XAML is compiled into the app but has not been visually run.
-
-Partial/missing:
-
-- Core Audio behavior, callback delivery, COM cleanup, default-device switching,
-  and actual volume changes are unverified.
-- DDC/CI behavior is unverified; only the first compatible physical monitor is
-  selected.
-- Wi-Fi/Bluetooth actions only open Settings; they do not read or toggle radios.
-- Control Center itself hardcodes its dark surface rather than fully applying
-  the selected theme.
-- Expand/collapse behavior is partial; it is scrollable and closable but does
-  not implement a dedicated expanded/collapsed quick-settings state.
+**Partial/missing:** actual COM, DDC/CI, layout, and hardware behavior untested.
+Brightness selects the first supported physical monitor.
 
 ### Phase 5 — Orbit Center / Control Center
 
-This overlaps with the existing implementation listed in the repository as
-Phase/Stage 4.
-
-Status: partial.
-
-- Implemented: quick-settings layout, volume/brightness controls, battery
-  information, theme/position settings, component toggles, native Settings
-  launch actions, and a close action.
-- Missing: direct Wi-Fi/Bluetooth status/toggles, full theme adaptation,
-  dedicated expand/collapse semantics, accessibility polish, and verified
-  activation.
-- Configurable activation is implemented only as a global hot key in source,
-  described below.
+**Status: partial.** Quick settings, volume/brightness controls, power
+information, component settings, theme control, and hotkey activation exist in
+source. Shared theme resources and configurable shortcut handling were improved
+in this repair set. Direct Wi-Fi/Bluetooth radio status/toggle is not
+implemented; Settings links are used. Dedicated expand/collapse behavior and
+Windows runtime verification remain.
 
 ### Phase 6 — Orbit Dock
 
-Status: partial source implementation; not Windows-tested.
+**Status: partial; basic MVP repair implemented in source.**
 
-Implemented:
+- `DockWindow.xaml(.cs)` supports bottom/left/right layout, selected display,
+  work-area placement, auto-hide mouse behavior, and launching pinned apps.
+- `ControlCenterWindow` and `ControlCenterViewModel` provide pin/unpin and
+  monitor/position/auto-hide settings.
+- `DockPlacementCalculator` and `PinnedApplicationPathValidator` are
+  platform-neutral helpers with tests. Launch paths are checked again at launch.
 
-- WPF Dock window in
-  [DockWindow.xaml](/workspaces/bebyte-desk/src/Orbit.App/DockWindow.xaml)
-  and [DockWindow.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/DockWindow.xaml.cs).
-- Bottom, left, and right position settings.
-- Enable/disable setting.
-- Configurable auto-hide property.
-- Pinned application model and settings persistence.
-- Safe `Process.Start` launch attempts for pinned paths.
-- Work-area-based placement and display-settings refresh.
-- Tray toggle action.
-
-What works in practice:
-
-- Cross-compiles.
-- Pinned app data can be persisted and read in Core tests.
-
-Partial/missing:
-
-- No pinned-app add/remove UI or shortcut chooser.
-- No running application indicators.
-- No hover animation or restrained visual transitions.
-- Auto-hide is not operational: it has a property and `MouseEnter` show logic,
-  but no hide/edge timer or mouse-leave behavior.
-- Left/right Dock items remain horizontally oriented despite the window rotating
-  to a vertical location.
-- No true multi-monitor target selection; only `SystemParameters.WorkArea` is
-  used.
-- No taskbar interaction/overlap protection or edge-inset tuning.
-- No icon extraction or application shortcut metadata.
+**Still missing:** running-app indicators, icon extraction, drag/drop, rich
+animations, and Windows/DPI/taskbar behavior validation. Path checks do not
+verify executable signatures.
 
 ### Phase 7 — Orbit Notifications
 
-Status: partial.
+**Status: partial; enablement and dismissal/close MVP repairs implemented.**
 
-Implemented:
+- `NotificationService` provides bounded, newest-first, in-memory history,
+  categories, timestamps, dismiss, clear, and events.
+- New Island preview notifications are only added to history when
+  `EnableNotifications` is true.
+- `NotificationWindow.xaml(.cs)` provides per-item dismissal, clear, close,
+  Escape handling, and empty-list state.
+- Tray access explicitly re-enables notifications when opening the list.
 
-- Central bounded notification service in
-  [NotificationService.cs](/workspaces/bebyte-desk/src/Orbit.Core/Services/NotificationService.cs).
-- Categories, timestamps, IDs, newest-first storage, 100-item limit, clear,
-  and dismiss operations.
-- Notification list WPF window in
-  [NotificationWindow.xaml](/workspaces/bebyte-desk/src/Orbit.App/NotificationWindow.xaml)
-  and [NotificationWindow.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/NotificationWindow.xaml.cs).
-- Tray open-notifications action.
-- Orbit preview publication: `App.Island_StatusChanged` receives
-  `IslandService.StatusChanged` and calls `NotificationService.Add`.
-- Native notification-area balloon bridge in `OrbitTrayIcon`.
-
-What works in practice:
-
-- Notification service add/dismiss/clear behavior passes unit tests.
-- Cross-compilation only; no tray balloon or window behavior has been run.
-
-Partial/missing:
-
-- Notifications are not persisted; the central list is memory-only.
-- Notification window only exposes a global Clear button; per-item dismiss is
-  not wired into UI.
-- No close button or drag behavior for the notifications window.
-- No public in-app producer UI or external application producer integration.
-- Incoming third-party Windows notifications are intentionally blocked.
-- `App.Island_StatusChanged` adds previews even if
-  `EnableNotifications` is false; the setting is checked only by the tray
-  balloon and Island preview rendering.
-- Duplicate-risk logic compares only object identity and does not persistently
-  deduplicate notifications across previews.
+**Still missing:** notification history persistence and capture of third-party
+Windows notifications. Runtime UI and notification-area behavior are untested.
 
 ### Phase 8 — Orbit Widgets
 
-Status: partial source implementation; not Windows-tested.
+**Status: partial; placement and disabled-state cleanup improved.**
 
-Implemented:
+- `WidgetWindow.xaml(.cs)` shows time/power data and uses
+  `WidgetPlacementCalculator` to fit the selected display work area.
+- Timer, Island status subscription, and display event subscription are active
+  only while enabled; they are removed on disable/close.
+- Monitor selection is configurable.
 
-- WPF widget window in
-  [WidgetWindow.xaml](/workspaces/bebyte-desk/src/Orbit.App/WidgetWindow.xaml)
-  and [WidgetWindow.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/WidgetWindow.xaml.cs).
-- Enable/disable setting.
-- Local time refresh with a one-minute `DispatcherTimer`.
-- Event-driven battery/power refresh through `IslandService.StatusChanged`.
-
-Partial/missing:
-
-- It is only a single local-time/power card, not a widget system.
-- Position is fixed near the lower/right work area using `Top = workArea.Top + 620`,
-  which is not robust for small or short displays.
-- There is no widget configuration UI or multiple-widget framework.
-- Widget timer runs even when widgets are disabled.
-- No Windows/runtime visual validation or performance measurement.
+**Still missing:** configurable/multiple widget framework and Windows
+multi-monitor/DPI verification.
 
 ### Phase 9 — Settings and Themes
 
-Status: partial.
+**Status: partial; shared palette and corruption recovery implemented in source.**
 
-Implemented:
+- Dark/light resources are in `Themes/OrbitTheme.Dark.xaml` and
+  `Themes/OrbitTheme.Light.xaml`, merged from `App.xaml`, and replaced when
+  `App.ApplyTheme` runs.
+- Window surfaces/text use shared dynamic resources; some non-palette effects
+  such as shadows remain fixed.
+- Invalid settings prompt the user before recovery. On consent, the existing
+  file is copied to a timestamped unique backup, then defaults are saved.
+- Hotkey shortcuts are parsed strictly. A replacement is registered before the
+  prior hotkey is removed, so a registration conflict leaves the previous
+  shortcut active. Any hotkey IDs that cannot be removed during replacement
+  are tracked and reported for cleanup.
+- Startup component construction is guarded so known platform/initialization
+  failures are shown and partially initialized resources are cleaned up.
+- Settings-write failures from tray actions are reported rather than escaping
+  event handlers. Control Center and notification panels are clamped to the
+  current work area, including smaller displays.
+- Window event callbacks queued during shutdown check closed/disposed state
+  before touching UI elements. Failed DDC/CI monitor cleanup remains retryable
+  while the owning service instance is alive.
 
-- Settings schema v1 and validation.
-- JSON persistence and settings copy behavior.
-- Dark/light Island theme.
-- Island position and scale.
-- Independent component enablement.
-- Dock position/auto-hide setting.
-- Pinned application list model.
-- Control Center shortcut text setting.
-- `Alt+C`-style global hot-key source implementation in `App.Register...`.
+**Still missing:** settings schema migration/export/import, comprehensive
+keyboard/accessibility review, and visual theme switching tests on Windows.
 
-Partial/missing:
+### Phase 10 — Installer and release readiness
 
-- No settings migration or backup/reset UI.
-- No theme system shared across every window; Dock, Notifications, Widgets,
-  and part of Control Center use fixed styles.
-- No keyboard shortcut capture UI or shortcut conflict selection UX.
-- Shortcut parser accepts only modifier-plus-letter and silently ignores unknown
-  modifier names in some inputs.
-- No accessibility/high-contrast design pass.
-- No pinned-app management UI.
-- No settings diagnostics or export/import.
-
-### Phase 10 — Installer and Release Readiness
-
-Status: not implemented / blocked.
-
-Missing:
-
-- MSI/MSIX installer or uninstaller.
-- Per-user startup cleanup policy on uninstall.
-- App-data retention/removal policy.
-- Code signing.
-- Upgrade/migration strategy.
-- Single-instance protection.
-- Updater.
-- Windows CI.
-- Packaging metadata.
-- Performance baseline and target-hardware validation.
-- Security review and release/license checks.
+**Status: missing.** No installer/uninstaller, code signing, updater, Windows
+CI, release policy, or performance baseline exists. The present fixes do not
+complete this phase.
 
 ## 3. Technical Architecture
 
-### Application entry point
+### Entry point and lifecycle
 
-- WPF application entry is
-  [App.xaml](/workspaces/bebyte-desk/src/Orbit.App/App.xaml) and
-  [App.xaml.cs](/workspaces/bebyte-desk/src/Orbit.App/App.xaml.cs).
-- `App.OnStartup` loads `SettingsService`, creates `IslandService` and
-  `NotificationService`, constructs the Island, Dock, and Widget windows,
-  attaches power monitoring and window behavior, creates the tray icon, applies
-  startup preference, and registers the Control Center hot key.
-- `ShutdownMode` is `OnExplicitShutdown`, so the process exits through
-  `ExitOrbit` or application exit cleanup rather than automatically following
-  one window.
-- `App.OnExit` and `ExitOrbit` call `Cleanup`.
+- WPF entry: `src/Orbit.App/App.xaml` and `App.xaml.cs`.
+- `App.OnStartup` takes a per-user named mutex, loads settings, offers recovery
+  if settings are invalid, applies the theme, constructs Core services/windows,
+  attaches power and window behavior, configures startup and hotkey, and creates
+  the tray icon.
+- Shutdown is explicit. `OnExit` and the tray Exit action invoke cleanup.
+- `SingleInstanceGuard` is in
+  `src/Orbit.Core/Services/SingleInstanceGuard.cs`; App derives the mutex name
+  from the current Windows user SID in the `Local\` namespace.
 
-### Core services
+### Services and communication
 
-- `SettingsService`: copy/validate/update/persist settings and publish
-  `SettingsChanged`.
-- `JsonSettingsStore`: load/save a local JSON settings file.
-- `IslandService`: lock-protected Island status snapshot and
-  `StatusChanged` events.
-- `NotificationService`: lock-protected in-memory central notification list,
-  bounded to 100 by default.
+- `SettingsService`: validated copy-on-update settings and `SettingsChanged`.
+- `JsonSettingsStore`: local JSON read/write and explicit backup.
+- `IslandService`: status state/event source.
+- `NotificationService`: locked in-memory notification list and
+  `NotificationsChanged`.
+- App passes shared service instances into windows/view models. Components
+  communicate through events; WPF updates are dispatched to the UI thread when
+  necessary.
 
-### Core communication
+### Windows APIs and background behavior
 
-Components communicate primarily through events and shared service instances:
+- Power: Kernel32 `GetSystemPowerStatus` and power messages; event driven, not
+  continuous polling.
+- Startup: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- Hotkey: `RegisterHotKey`/`UnregisterHotKey`.
+- Audio: Core Audio COM; brightness: DXVA2/DDC-CI.
+- Displays: Windows Forms `Screen` plus `SystemEvents.DisplaySettingsChanged`.
+- Tray: Windows Forms `NotifyIcon`; app launch uses `Process.Start` with shell
+  execution after path validation.
+- Island and active Widgets each have minute-scale UI timers. Dock has a
+  short auto-hide timer only when needed. Power state is event driven.
+- Third-party notification listener is not present.
 
-- `SettingsService.SettingsChanged` notifies App, Island, Control Center,
-  window behavior, Dock, Widget, and tray icon subscribers.
-- `IslandService.StatusChanged` updates Island, Control Center, Widget,
-  power-driven notification history, and tray notification balloons.
-- `NotificationService.NotificationsChanged` updates the notification window.
-- WPF view models implement `INotifyPropertyChanged`.
-- Cross-thread updates are marshaled with `Dispatcher.BeginInvoke` or
-  `Dispatcher.CheckAccess`.
+### Persistence, errors, lifecycle
 
-### Windows integrations
+- Settings are local JSON. Enum values serialize as strings. `Save` writes a
+  temporary sibling file and replaces the target.
+- Corruption recovery is explicit; it does not silently overwrite invalid
+  user data. Backup and replacement failures are surfaced to the user.
+- Settings, startup, hotkey, power, and app-launch failures have explicit
+  message/status paths in current code. Windows-specific error paths are not
+  exercised in Linux.
+- Notification history and widget/window state are not persisted.
+- Windows event subscriptions and timers are cleaned up on disable/close where
+  relevant; App cleanup disposes the tray/power/window/hotkey resources and
+  releases the mutex.
 
-- Battery: Kernel32 `GetSystemPowerStatus` plus WndProc power messages.
-- Startup: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\OrbitDesktop`.
-- Window: Win32 extended styles `WS_EX_TOOLWINDOW` and `WS_EX_NOACTIVATE`.
-- Display changes: `SystemEvents.DisplaySettingsChanged`.
-- System clock: `SystemEvents.TimeChanged`.
-- Audio: Core Audio COM interfaces for default render endpoint volume.
-- Brightness: DXVA2 physical-monitor APIs and DDC/CI.
-- Settings launch: `Process.Start` with `ms-settings:` shell URIs.
-- Application launch: `Process.Start` with `UseShellExecute=true`.
-- Tray: Windows Forms `NotifyIcon`.
-- Hot key: Win32 `RegisterHotKey` and `UnregisterHotKey`.
+## 4. Current Feature Matrix
 
-### Settings and persistence
-
-- Default file location: `%LOCALAPPDATA%/Orbit Desktop/settings.json`.
-- JSON enum values are string-converted.
-- `OrbitSettings.Validate` validates theme, Island position, Dock position,
-  scale, schema version, shortcut, and pinned application fields.
-- Settings updates are copy-on-update and saved before replacing `_current`.
-- Save uses a GUID temporary sibling file and atomic overwrite move.
-- Notification history and window state are not persisted.
-- Pinned applications are persisted as name/path records.
-
-### Event handling and background activity
-
-- Island: one minute-aligned UI timer plus time-change event.
-- Widget: one separate minute UI timer plus status-change event.
-- Power: WndProc event handling with no polling.
-- Audio: COM callback from selected default output endpoint.
-- Dock: display-change event; no continuous timer.
-- Tray: native menu and Island status-change event.
-- Hot key: native window message hook.
-- Brightness and startup operations occur on user/change actions.
-
-### Error handling
-
-- Settings load failures show a fatal message and shut down.
-- Settings save failures are reported by `ControlCenterViewModel.SettingsStatus`.
-- Startup, power, launch, COM, brightness, tray, and cleanup failures generally
-  produce warnings or UI status strings.
-- Settings startup catch does not comprehensively handle all possible
-  deserialization and I/O exceptions.
-- COM callback and P/Invoke cleanup errors are aggregated in some paths.
-- Broad exception handling is not consistently used, but some specific
-  exceptions are reported.
-
-### Application lifecycle
-
-- Explicit shutdown.
-- Island close is intercepted and hidden.
-- Control Center closes and disposes audio/brightness controls.
-- Notification, Dock, and Widget windows unsubscribe from events on close.
-- Tray icon is disposed on cleanup.
-- Power and window behavior hooks are unsubscribed/disposed.
-- Hot-key source and registration are removed during cleanup.
-- Dock and Widget are closed during app cleanup.
-- No `Dispose` implementation for `NotificationService` or `IslandService`
-  is required because they contain no unmanaged resources.
-
-## 4. Current Features
+“Complete” means implemented and test-covered within the stated scope; it does
+not imply Windows runtime verification. “Partial” means useful source exists
+but meaningful behavior remains. Windows verification is separately called
+out.
 
 | Feature | Status | Relevant files | Dependencies | Still needed |
 |---|---|---|---|---|
-| Orbit Core models/services | Partial | `Orbit.Core/Models/*.cs`, `Orbit.Core/Services/*.cs` | .NET 10 | Migration framework, diagnostics, more API tests |
-| Dynamic Island | Partial | `MainWindow.xaml/.cs`, `IslandViewModel.cs`, `IslandService.cs`, `OrbitWindowBehavior.cs` | WPF, Win32, power monitor | Windows UI/runtime validation, real notifications |
-| Control Center UI | Partial | `ControlCenterWindow.xaml/.cs`, `ControlCenterViewModel.cs` | WPF | Full theme adaptation, dedicated expand/collapse, accessibility |
-| Wi-Fi/Bluetooth status | Missing | `ControlCenterWindow.xaml/.cs` | Windows Settings URI | Direct supported APIs or accurate unavailable state |
-| Wi-Fi/Bluetooth toggles | Missing | No implementation | Windows APIs/permissions | Implement only if supported; otherwise keep Settings links |
-| Volume control | Partial | `WindowsAudioService.cs`, Control Center | Windows Core Audio/COM | Windows callback/runtime/endpoint-switch testing |
-| Brightness control | Partial | `WindowsBrightnessService.cs`, Control Center | DXVA2/DDC-CI | Multi-monitor support and Windows hardware testing |
-| Battery/power information | Partial | `WindowsPowerMonitor.cs`, Core status | Kernel32, power WndProc | Windows 10/11 and battery/no-battery testing |
-| Dark/light theme | Partial | `OrbitSettings.cs`, `MainWindow.xaml.cs`, Control Center XAML | WPF | Shared theme resources across all windows |
-| Dock | Partial | `DockWindow.xaml/.cs`, dock settings | WPF, Win32 work area | Pin UI, running indicators, real auto-hide, vertical layout, monitor handling |
-| Pinned app launch | Partial | `PinnedApplication`, `DockWindow.xaml/.cs` | Windows shell | Add/remove/validate UI and icon handling |
-| Running app indicators | Missing | No implementation | Win32 process/window APIs | Define allowed app-to-process mapping and event behavior |
-| Notifications list | Partial | `NotificationService.cs`, `NotificationWindow.*` | WPF, Core | Persistence, per-item dismiss, real producer, UI controls |
-| Notification balloons | Partial | `OrbitTrayIcon.cs` | Windows Forms NotifyIcon | Windows runtime and notification-settings testing |
-| Third-party notifications | Blocked | No implementation | Packaged/MSIX identity and consent | Packaging and permission architecture decision |
-| Widgets | Partial | `WidgetWindow.xaml/.cs` | WPF, IslandService | Widget framework, configuration, monitor-safe placement |
-| Settings persistence | Partial | `JsonSettingsStore.cs`, `SettingsService.cs` | Local JSON | Migration, reset/export/import, diagnostics |
-| Configurable shortcut | Partial | `App.xaml.cs`, Control Center XAML | RegisterHotKey | Capture UI, stricter validation, conflicts, tests |
-| Startup with Windows | Partial | `WindowsStartupManager.cs`, App | HKCU Run registry | Windows runtime testing and uninstall cleanup |
-| Tray menu | Partial | `OrbitTrayIcon.cs` | Windows Forms | Runtime/menu state testing |
-| Installer/package | Missing | No packaging project | MSI/MSIX/tooling | Installer, signing, upgrade/uninstall policy |
-| Single-instance behavior | Missing | No implementation | Named mutex/event | Add before MVP release |
-| CI | Missing | No workflow | GitHub Actions | Windows build/test workflow |
+| Orbit Core state/settings | Complete within Core scope | `src/Orbit.Core/Models/*`, `src/Orbit.Core/Services/*` | .NET 10 | Migration, broader diagnostics |
+| Single instance | Partial | `App.xaml.cs`, `SingleInstanceGuard.cs` | Windows named mutex/SID | Multi-process Windows test |
+| Dynamic Island | Partial | `MainWindow.xaml(.cs)`, `Views/IslandViewModel.cs` | WPF, power integration | Windows UI/DPI/runtime test |
+| Control Center | Partial | `ControlCenterWindow.*`, `Views/ControlCenterViewModel.cs` | WPF, COM, DXVA2 | Windows hardware/layout tests |
+| Wi-Fi/Bluetooth | Partial | `ControlCenterWindow.*` | `ms-settings:` shell URI | Direct status/toggle or clear unsupported state |
+| Volume | Partial | `Integrations/WindowsAudioService.cs` | Core Audio COM | Endpoint/callback Windows testing |
+| Brightness | Partial | `Integrations/WindowsBrightnessService.cs` | DXVA2/DDC-CI hardware | Multi-display and hardware testing |
+| Battery/power | Partial | `Integrations/WindowsPowerMonitor.cs`, Core status | Kernel32/window messages | Windows device testing |
+| Dock positioning/auto-hide | Partial | `DockWindow.*`, `DockPlacementCalculator.cs` | WPF, Windows Forms display info | Windows DPI/taskbar/edge test |
+| Pinned apps | Partial | `ControlCenterWindow.*`, `PinnedApplicationPathValidator.cs` | File system, ShellExecute | Windows `.lnk`/launch tests; signature policy |
+| Running app indicators | Missing | — | Win32 process/window tracking | Implement if retained in scope |
+| Notifications | Partial | `NotificationService.cs`, `NotificationWindow.*`, `App.xaml.cs` | WPF; NotifyIcon for balloons | Persistent history and Windows runtime test |
+| Third-party notifications | Blocked/not implemented | — | Windows package identity/consent model | Separate packaging/permission design |
+| Widgets | Partial | `WidgetWindow.*`, `WidgetPlacementCalculator.cs` | WPF, display events | Windows multi-monitor/DPI test, widget framework |
+| Settings persistence/recovery | Partial | `JsonSettingsStore.cs`, `SettingsService.cs`, `App.xaml.cs` | Local filesystem | Schema migrations, recovery UI runtime test |
+| Shared themes | Partial | `App.xaml`, `App.xaml.cs`, `Themes/*.xaml`, window XAML | WPF resources | Verify all states/windows visually on Windows |
+| Startup | Partial | `WindowsStartupManager.cs`, `StartupCommandFormatter.cs`, `App.xaml.cs` | HKCU registry | Windows registry/failure/restart testing |
+| Hotkey | Partial | `HotKeyShortcutParser.cs`, `App.xaml.cs` | Win32 RegisterHotKey | Conflict/replacement/cleanup Windows testing |
+| Installer/release | Missing | — | Packaging/signing/CI | Design and implement release pipeline |
 
 ## 5. Build and Test Status
 
-### Environment
+Environment: Linux Codespaces with .NET SDK 10.0.403. The WPF project was
+cross-built; it was not launched.
 
-- OS: Ubuntu 24.04 in Codespaces
-- SDK: .NET SDK `10.0.403`
-- The repository has not been launched or tested on Windows in this session.
-
-### Exact build commands
-
-Final verification command:
+Latest successful commands:
 
 ```sh
 dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 ```
 
-Result:
-
-```text
-Build succeeded.
-0 Warning(s)
-0 Error(s)
-Orbit.Core, Orbit.Core.Tests, and Orbit.App compiled successfully.
-Orbit.App compiled for net10.0-windows.
-```
-
-The final test command:
+Result: **Build succeeded; 0 warnings, 0 errors.** Core, tests, and WPF App
+compiled successfully (`Orbit.App` target `net10.0-windows`).
 
 ```sh
 dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true --no-build
 ```
 
-Result:
+Result: **43 passed, 0 failed, 0 skipped.** Tests are automated xUnit tests
+for Core/helper logic only. Coverage includes settings persistence and
+corruption backup, notification enablement/dismiss/clear, single-instance
+mutex behavior, Dock/widget geometry, pinned path validation, hotkey parsing,
+and startup command formatting.
 
-```text
-Passed: 9
-Failed: 0
-Skipped: 0
-Duration: 209 ms
-```
+An intermediate build during this work exposed a duplicate exception handler
+and a nullable-reference warning. Both were corrected; the final build above
+completed with zero warnings and zero errors.
 
-The equivalent test command previously documented in the repository is:
+NuGet vulnerability check:
 
 ```sh
-dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
+EnableWindowsTargeting=true dotnet list Orbit.Desktop.slnx package --vulnerable --include-transitive
 ```
 
-The final no-build test invocation uses the assemblies produced by the final
-build. This project is Core-only for unit testing.
+Result: **No vulnerable packages reported** for App, Core, or Core.Tests using
+the configured NuGet source. This is limited to the package advisory data
+available from that source and is not a general security audit.
 
-### Build diagnostic history
-
-During implementation, intermediate builds encountered source errors that were
-resolved before final verification:
-
-- Ambiguous `MessageBox` references in `DockWindow.xaml.cs` between
-  `System.Windows.Forms.MessageBox` and `System.Windows.MessageBox`.
-- A misplaced/public test method error in `SettingsServiceTests.cs`.
-- Missing `NotificationCategory` namespace imports in notification tests.
-- Duplicate using warnings in `SettingsServiceTests.cs`.
-
-The final cross-build had 0 warnings and 0 errors.
-
-### Automated tests
-
-`IslandServiceTests.cs`:
-
-1. `ShowNotificationPublishesPreviewAndExpandsIsland`
-2. `BatteryUpdatesRejectOutOfRangeValues`
-3. `BatteryUpdateIncludesChargingAndAcPowerState`
-4. `ClearingNotificationDoesNotChangeExpandedState`
-5. `NotificationServiceMaintainsNewestFirstAndSupportsDismissAndClear`
-
-`SettingsServiceTests.cs`:
-
-1. `JsonSettingsStoreRoundTripsSettings`
-2. `SettingsServicePersistsOnlyValidatedUpdates`
-3. `ComponentSettingsCanBeDisabledIndependently`
-4. `DockAndWidgetSettingsRoundTripIndependently`
-
-These tests cover only Core models/services. They do not start WPF, call COM,
-execute P/Invoke, modify the Windows registry, or launch a real notification.
-
-### Features actually run
-
-In this environment:
-
-- Core unit tests were executed.
-- Core build and Windows-targeted cross-build were executed.
-- No WPF windows were opened.
-- No Windows APIs were invoked.
-- No settings file at the real Windows location was used.
-- No battery, AC, audio, brightness, registry, tray, hot-key, Dock, Widget,
-  notification-window, or display behavior was executed.
-
-### Cannot be tested in Linux Codespaces
-
-- WPF rendering and window lifecycle.
-- Win32 window styles, topmost behavior, and non-activation.
-- Work area, monitor, DPI, resolution, and multi-monitor behavior.
-- Core Audio COM and callback behavior.
-- DXVA2/DDC-CI monitor support.
-- `GetSystemPowerStatus` and power broadcast behavior.
-- Windows Forms tray icon and balloon behavior.
-- `ms-settings:` URI behavior.
-- Global hot-key registration/conflicts.
-- Registry startup behavior.
-- Notification permissions/settings behavior.
-- Shutdown cleanup of real COM/monitor/tray resources.
-- RAM/CPU and low-end hardware performance.
-
-### Requires Windows 10 or 11 validation
-
-- Launch and interact with every window.
-- Verify Island themes, positions, scaling, animation, and close/hide behavior.
-- Verify battery, charging, AC, resume, and no-battery states.
-- Verify startup registration and removal.
-- Verify display-change and non-activation behavior.
-- Verify volume callbacks and default endpoint switches.
-- Verify supported/unsupported brightness hardware.
-- Verify Settings links.
-- Verify hot-key conflict and cleanup behavior.
-- Verify Dock position, auto-hide, and taskbar overlap.
-- Verify notification balloons and central notification window.
-- Verify widget placement on small and multi-monitor configurations.
-- Measure CPU/RAM and startup behavior.
+No WPF feature or Windows integration was run. Linux cannot validate WPF
+rendering/window lifecycle, Win32 mutex/hotkey behavior, COM audio, DXVA2,
+registry startup, NotifyIcon, shell launching, power broadcasts, display/DPI,
+or Windows 10/11 compatibility. Those require real Windows 10 and Windows 11
+systems; audio, brightness and battery also require appropriate hardware.
 
 ## 6. Bugs and Technical Debt
 
-### Confirmed source issues
+- **Windows runtime remains unverified.** Cross-compilation does not establish
+  that any Win32/COM/registry/WPF behavior works on Windows.
+- **Control Center gaps:** Wi-Fi/Bluetooth only open Settings; not actual radio
+  status/toggles. Expand/collapse and accessibility review remain.
+- **Audio:** current default output endpoint switching while the panel stays
+  open is not handled.
+- **Brightness:** only the first supported physical DDC/CI monitor is selected;
+  many laptop panels will not support this API. Unsupported hardware must
+  remain clearly unavailable, not simulated.
+- **Dock:** no running-app indicators or icon extraction. Multi-monitor/DPI,
+  taskbar overlap, edge reveal, and `.lnk` ShellExecute behavior need Windows
+  testing. Path validation checks full path, extension, and existence; it does
+  not establish publisher/signature trust.
+- **Notifications:** memory-only; no third-party Windows notification capture.
+  Subscriber exceptions may propagate from service events.
+- **Widgets:** this is one time/power card, not a configurable widget system.
+- **Settings:** no migration strategy. Recovery only handles the explicitly
+  recognized invalid-data/JSON/argument cases in startup; filesystem access
+  errors are reported separately. Actual corruption/recovery UX needs Windows
+  testing.
+- **Startup/hotkey/single instance:** source paths and Core helpers are tested,
+  but real registry, named mutex, global shortcut conflict, rollback, and
+  shutdown behavior require Windows verification.
+- **Startup/runtime error handling:** known startup and cleanup failures are
+  surfaced, but Windows failure paths and partial-construction cleanup have
+  not been executed on Windows.
+- **Release:** no installer, signing, updater, Windows CI, or uninstall cleanup.
+- **Performance/security:** no measurements. Pinned executable signatures are
+  not checked; only local settings are stored and no cloud service is used.
 
-1. Dock auto-hide is incomplete.
-   - `DockAutoHide` is persisted and read.
-   - There is no hide-on-mouse-leave, edge reveal/hide timer, or hidden state.
-   - `MouseEnter` only calls `Show`.
+## 7. Remaining Work — Prioritized
 
-2. Dock orientation/position implementation is incomplete.
-   - `ItemsPanelTemplate` remains horizontal for left/right.
-   - Window height/width and work-area placement are basic, not multi-monitor
-     aware.
+### Must fix before MVP acceptance
 
-3. No pinned-app management UI.
-   - `PinnedApplications` can only be set through settings or code/tests.
-   - No add/remove/edit flow exists.
+- [ ] Run the implemented fixes on Windows: second-instance exit, notification
+  enable/disable, item dismissal/close/Escape, Dock auto-hide and all positions,
+  pin/unpin and launch, Widget enable/disable, hotkey conflict/replacement,
+  startup rollback, live theme switch, and corruption recovery.
+- [ ] Confirm Orbit surfaces close/disable and release timers/event subscriptions
+  without stale windows or duplicate tray icons.
+- [ ] Confirm settings survive restart and the user's invalid settings backup
+  remains intact after recovery.
+- [ ] Decide whether history persistence is required for MVP; current behavior
+  is session-only.
+- [ ] Add actual Windows integration/UI tests or a documented manual test
+  checklist after runtime findings.
 
-4. Notification dismiss is not exposed in UI.
-   - `NotificationService.Dismiss(id)` exists.
-   - The WPF list has no per-item dismiss button or handler.
+### Must implement before Windows testing / broader MVP
 
-5. Notification publication may ignore the enabled state.
-   - `App.Island_StatusChanged` calls `NotificationService.Add` whenever a
-     preview changes.
-   - It does not check `_settings.Current.EnableNotifications`.
-   - The tray and Island separately check enablement.
-
-6. Notifications are memory-only.
-   - No persistent notification history.
-   - History is lost on process exit.
-
-7. Notification window lacks a close button and dragging behavior.
-   - It can only close via window close mechanisms or app shutdown.
-
-8. Widget timer and placement issues.
-   - The timer continues even if widgets are disabled.
-   - `Top = workArea.Top + 620` can be below a short work area.
-   - No monitor selection or DPI-aware positioning.
-
-9. Shortcut parsing is too permissive/incomplete.
-   - Unknown modifier names are converted to zero.
-   - Only letter final keys are supported.
-   - No validation in `OrbitSettings.Validate` for actual parse format.
-
-10. Hot-key registration errors can leave UI/hook state stale.
-    - Conflict registration failure is displayed, but `_appliedHotKey` is set
-      anyway.
-    - Hook remains attached even if `RegisterHotKey` fails.
-
-11. Theme implementation is inconsistent.
-    - Island applies dark/light.
-    - Control Center surface is largely fixed dark.
-    - Dock, Notification, and Widget windows use fixed colors.
-
-12. Brightness implementation controls only the first DDC/CI monitor.
-    - It does not support per-monitor selection.
-    - Laptop panels that lack DDC/CI remain unsupported by design.
-
-13. Audio endpoint is bound once.
-    - Switching the default endpoint while Control Center is open is not
-      detected or rebound.
-
-14. Startup update error state is incomplete.
-    - The settings save can succeed before startup registry application fails.
-    - `_appliedStartupPreference` stays unchanged and displays an error, but the
-      settings checkbox still reflects the persisted value.
-
-15. Startup load catches are incomplete.
-    - `InvalidDataException` is not explicitly caught in `App.OnStartup`.
-    - Other deserialization/I/O exceptions may escape startup handling.
-
-16. Settings save catches are incomplete.
-    - `ControlCenterViewModel.UpdateSettings` catches selected I/O/JSON/argument
-      exceptions but not every possible `InvalidOperationException` or security
-      error that a save could produce.
-
-17. No settings migration.
-    - JSON from schema 0 or a future schema fails validation rather than being
-      migrated or backed up.
-
-18. No single-instance protection.
-    - Multiple processes can create duplicate tray icons and register the same
-      hot key.
-
-19. No installer or signing.
-    - Startup executable path differs for development and installed contexts.
-
-20. Accessibility is incomplete.
-    - No explicit keyboard navigation audit.
-    - No high-contrast theme.
-    - Some controls have no clear automation names/labels.
-
-### Potential lifecycle/architecture issues
-
-- `App.Cleanup` closes windows and disposes the tray/power/window/hot-key
-  resources, but cleanup across window-specific subscriptions should be tested
-  under Windows.
-- `ControlCenterViewModel.Dispose` throws aggregate cleanup errors instead of
-  reporting and continuing uniformly.
-- `WindowsAudioService.Dispose` unregisters, releases COM objects, then calls
-  `Check(result)` after cleanup; COM/object cleanup and callback behavior need
-  Windows verification.
-- `OrbitTrayIcon` has `_lastNotification` in addition to App `_lastOrbitNotification`,
-  with separate deduplication state.
-- `NotificationService` invokes events outside the lock, which is generally safe
-  but subscriber exceptions can propagate out of `Add`, `Dismiss`, or `Clear`.
-- There is no central producer interface for notifications; direct
-  `IslandService.ShowNotification` is the only supported Core entry.
-
-### Security concerns
-
-- Pinned application paths are launched with `UseShellExecute=true` without
-  application identity or signature validation.
-- The settings file may contain arbitrary executable paths and is only validated
-  as non-empty strings, not canonicalized or existence-checked.
-- Startup registry code writes only to `HKCU` and quotes the executable path,
-  but executable-location validation and installed/development command behavior
-  should be hardened.
-- Notification content is local and not cloud-transmitted.
-- No secrets or API keys are present.
-- No shell files are modified in source.
-- No evidence of shell replacement or Explorer modification.
-
-### Performance risks
-
-- Four WPF surfaces can exist: Island, Control Center, Notification, Dock,
-  and Widget.
-- Island and Widget each have timers.
-- WPF effects such as drop shadows and transparency can consume resources.
-- Notification window recreates the entire observable item collection on every
-  notification change.
-- Dock, notification, and widget windows may remain allocated when disabled.
-- No idle or active CPU/RAM measurements exist.
-
-## 7. Remaining Work
-
-### Must fix before MVP
-
-- [ ] Prove that the app launches and shuts down cleanly on Windows.
-- [ ] Fix Dock auto-hide or clearly remove the setting until implemented.
-- [ ] Implement pinned-app add/remove UI and validate executable paths.
-- [ ] Fix or remove incomplete running-indicator claims.
-- [ ] Implement Notification window close/per-item dismiss behavior.
-- [ ] Persist notifications or explicitly label history as session-only.
-- [ ] Prevent notification publication when notifications are disabled.
-- [ ] Add a real, documented Orbit notification producer workflow.
-- [ ] Fix single-instance behavior or document it as unsupported.
-- [ ] Make startup enable/disable and failure handling consistent.
-- [ ] Complete settings exception handling and corrupt-settings recovery.
-- [ ] Apply themes consistently across all Orbit windows.
-- [ ] Fix Widget monitor-safe placement.
-- [ ] Add strict shortcut parsing and validation.
-- [ ] Fix hot-key conflict registration state.
-- [ ] Add a close/hide path for every top-level overlay.
-- [ ] Add basic automated tests for settings, notifications, and state transitions.
-
-### Must implement before Windows testing
-
-- [ ] Add a Windows diagnostic/logging mode to surface native integration errors.
-- [ ] Add a repeatable test producer for `IslandService.ShowNotification`.
-- [ ] Provide a way to test startup registry enable/disable.
-- [ ] Add test affordances for battery, AC, no-battery, volume, and brightness.
-- [ ] Verify P/Invoke and COM declaration correctness.
-- [ ] Add multi-monitor test selectors or diagnostics.
-- [ ] Add pinned-app launch validation and icon metadata.
-- [ ] Decide notification scope and package requirements.
-- [ ] Ensure app can be run from a real `.exe`, not only `dotnet run`.
+- [ ] Decide expected Wi-Fi/Bluetooth scope; either use supported APIs with
+  truthful unsupported states or clearly label actions as Settings shortcuts.
+- [ ] Improve Dock shell/taskbar behavior and validate edge reveal on each
+  orientation/monitor/DPI configuration.
+- [ ] Define whether pinning `.lnk` files is supported; test target launch and
+  invalid/deleted paths.
+- [ ] Decide if direct Windows notification ingestion is in scope. It is not
+  implemented and may require package identity and consent.
+- [ ] Decide how to handle settings schema upgrades and registry values that
+  differ from the expected Orbit command.
 
 ### Must fix before release
 
-- [ ] Add an MSI/MSIX installer and uninstaller.
-- [ ] Define app-data retention/removal policy.
-- [ ] Implement startup registry cleanup on uninstall.
-- [ ] Implement settings schema migration and backup.
-- [ ] Add code signing.
-- [ ] Add single-instance protection.
-- [ ] Add Windows 10 and Windows 11 CI.
-- [ ] Complete Windows 10/11 and target-hardware test matrix.
-- [ ] Measure CPU/RAM and startup/idle cost.
-- [ ] Complete accessibility and high-contrast validation.
-- [ ] Complete security review of paths, startup, COM, P/Invoke, and notification
-      integrations.
-- [ ] Add license and third-party dependency/re-distribution review.
-- [ ] Decide and implement updater policy, or explicitly omit it.
-- [ ] Add release documentation and support boundary.
+- [ ] Installer/uninstaller, signing, versioning, upgrade and app-data policy.
+- [ ] Windows 10/11 CI and test matrix.
+- [ ] Settings migration/recovery policy and startup cleanup on uninstall.
+- [ ] Accessibility/high-contrast review and user-facing diagnostic/logging
+  strategy.
+- [ ] Security review of process launch, registry, P/Invoke, COM, and settings.
+- [ ] Measure idle/active CPU and RAM on target hardware.
+- [ ] Review license and redistribution obligations.
 
 ### Optional future improvements
 
-- [ ] Packaged MSIX notification listener integration.
-- [ ] Additional widget types.
-- [ ] Per-monitor brightness selection.
-- [ ] Audio mute/mute-state controls.
-- [ ] Audio default-device change rebinding.
-- [ ] Running application indicators and app switching.
-- [ ] Dock drag/drop pinning and custom ordering.
-- [ ] Native Acrylic/Mica where supported.
-- [ ] Settings import/export.
-- [ ] Localization.
-- [ ] Extended diagnostic export.
+- [ ] Running application indicators, Dock icon extraction, drag/drop pinning.
+- [ ] More widget types and widget configuration.
+- [ ] Notification persistence and supported Windows notification integration.
+- [ ] Audio endpoint rebinding, per-display brightness, localization, settings
+  import/export, updater.
 
 ## 8. Performance
 
-Not measured.
+**Not measured.** Idle RAM, idle CPU, active RAM, and active CPU are all
+**Not measured**. No performance claim for 4 GB/older i3 hardware is supported.
 
-Idle RAM: not measured.
-
-Idle CPU: not measured.
-
-Active RAM: not measured.
-
-Active CPU: not measured.
-
-Known background activity:
-
-- Island minute-aligned `DispatcherTimer`.
-- Island `SystemEvents.TimeChanged` subscription.
-- Widget minute `DispatcherTimer`.
-- Power WndProc event subscription.
-- Audio COM callback when Control Center is open.
-- DDC/CI monitor handles while Control Center is open.
-- Windows Forms tray icon/menu.
-- Global hot-key WndProc hook.
-- Dock display-change subscription.
-
-Known performance risks:
-
-- Four additional WPF surfaces can increase process/graphics resource usage.
-- Transparency, drop shadows, and animations may affect older systems.
-- Widget timer runs when widgets are disabled.
-- No startup, idle, and active measurement baseline exists.
-- No 4 GB/older i3 validation exists.
+Known background work: minute-aligned Island timer; Widgets minute timer only
+while enabled; native power/display/time events; a 500 ms Dock hide timer only
+while the Dock awaits auto-hide. The tray and hotkey are event driven. WPF
+transparency, shadows, additional windows, and COM integrations remain
+performance risks until measured.
 
 ## 9. Git and Repository Status
 
-Observed branch and upstream:
+- Branch: `main`; upstream: `origin/main`.
+- HEAD: `85d932ac472bec733c59f89b517087c43a8ac1d9`
+  (`Add Orbit Desktop implementation and technical handover`, 2026-11-27).
+- The prior approved audit found local HEAD and `origin/main` matched and all
+  then-tracked implementation files existed remotely. Since that audit, this
+  task has made local changes only.
+- Current worktree is **not clean**. The repair implementation and updated
+  handover are local, modified/untracked, and not safely preserved on GitHub.
+- No commit, push, reset, clean, publish, or deployment was performed.
 
-- Branch: `main`
-- Upstream: `origin/main`
-- HEAD: `39e903f Initial commit`
-- Latest commit visible in repository: `39e903f Initial commit`
-
-Working tree:
-
-- Modified: `README.md`
-- Untracked:
-  - `.gitignore`
-  - `AGENTS.md`
-  - `Orbit.Desktop.slnx`
-  - `PROJECT_CONTEXT.md`
-  - `src/`
-  - `tests/`
-
-Repository state:
-
-- The repository is not clean.
-- The implementation files are untracked relative to commit `39e903f`.
-- No changes from this handover task should be committed.
-- No commit, push, publish, or deployment was performed.
-- Generated `bin/` and `obj/` directories exist locally but are excluded by
-  `.gitignore`.
-
-The Git status result was:
+Modified tracked files:
 
 ```text
-## main...origin/main
- M README.md
-?? .gitignore
-?? AGENTS.md
-?? Orbit.Desktop.slnx
-?? PROJECT_CONTEXT.md
-?? src/
-?? tests/
+PROJECT_HANDOVER.md
+PROJECT_CONTEXT.md
+src/Orbit.App/App.xaml
+src/Orbit.App/App.xaml.cs
+src/Orbit.App/ControlCenterWindow.xaml
+src/Orbit.App/ControlCenterWindow.xaml.cs
+src/Orbit.App/DockWindow.xaml
+src/Orbit.App/DockWindow.xaml.cs
+src/Orbit.App/Integrations/OrbitTrayIcon.cs
+src/Orbit.App/Integrations/WindowsAudioService.cs
+src/Orbit.App/Integrations/WindowsBrightnessService.cs
+src/Orbit.App/Integrations/WindowsStartupManager.cs
+src/Orbit.App/MainWindow.xaml
+src/Orbit.App/MainWindow.xaml.cs
+src/Orbit.App/NotificationWindow.xaml
+src/Orbit.App/NotificationWindow.xaml.cs
+src/Orbit.App/Views/ControlCenterViewModel.cs
+src/Orbit.App/WidgetWindow.xaml
+src/Orbit.App/WidgetWindow.xaml.cs
+src/Orbit.Core/Models/OrbitSettings.cs
+src/Orbit.Core/Services/JsonSettingsStore.cs
+src/Orbit.Core/Services/NotificationService.cs
+src/Orbit.Core/Services/SettingsService.cs
+tests/Orbit.Core.Tests/IslandServiceTests.cs
+tests/Orbit.Core.Tests/SettingsServiceTests.cs
 ```
 
-`PROJECT_HANDOVER.md` is intended to be the only newly created handover artifact.
+Untracked implementation files:
+
+```text
+src/Orbit.App/Themes/OrbitTheme.Dark.xaml
+src/Orbit.App/Themes/OrbitTheme.Light.xaml
+src/Orbit.Core/Services/DockPlacementCalculator.cs
+src/Orbit.Core/Services/HotKeyShortcutParser.cs
+src/Orbit.Core/Services/IslandPlacementCalculator.cs
+src/Orbit.Core/Services/PinnedApplicationPathValidator.cs
+src/Orbit.Core/Services/SingleInstanceGuard.cs
+src/Orbit.Core/Services/StartupCommandFormatter.cs
+src/Orbit.Core/Services/WidgetPlacementCalculator.cs
+tests/Orbit.Core.Tests/DockAndPinnedApplicationTests.cs
+```
 
 ## 10. Exact Next Steps
 
-The practical next sequence is:
+1. Review the local diff and keep it uncommitted until approved:
 
-1. Obtain and preserve the current repository state as a real Windows working
-   branch or commit before source work, since almost all implementation is
-   currently untracked.
-2. Add single-instance protection before any second development window or
-   hot-key/tray testing.
-3. Add or use a real notification producer entry point.
-   - Next relevant file: `IslandService.cs` or a new App producer service.
-   - Dependencies: `SettingsService.EnableNotifications`,
-     `NotificationService`, `OrbitTrayIcon`.
-4. Complete Notification MVP behavior.
-   - Fix enable-state publication in `App.xaml.cs`.
-   - Add per-item dismiss and close behavior in `NotificationWindow.*`.
-   - Decide and document whether history is session-only.
-5. Complete or disable Dock auto-hide.
-   - Primary file: `DockWindow.xaml.cs`.
-   - Add `MouseLeave`, reveal/hide edge behavior, and monitor-safe placement.
-   - Add pinned-app management UI before claiming pinning is complete.
-6. Fix the shortcut model and registration.
-   - Update `OrbitSettings.Validate`.
-   - Improve `App.ParseShortcut` and conflict handling.
-   - Add shortcut capture UI in `ControlCenterWindow.xaml`.
-7. Fix startup failure consistency.
-   - Add startup validation and cleanup policy in `App.xaml.cs` and
-     `WindowsStartupManager.cs`.
-   - Make startup settings UI reflect actual registry state.
-8. Consolidate themes.
-   - Create shared WPF resources for Island, Control Center, Dock,
-     Notifications, and Widgets.
-   - Replace fixed window surfaces.
-9. Harden lifecycle and corrupt settings handling.
-   - Catch `InvalidDataException` and relevant I/O/security exceptions.
-   - Standardize window cleanup and native unsubscription.
-10. Move to a real Windows machine or VM.
-    - Build:
+   ```sh
+   git status --short --branch
+   git diff --check
+   git diff
+   ```
 
-      ```sh
-      dotnet build Orbit.Desktop.slnx
-      dotnet test Orbit.Desktop.slnx
-      ```
+2. On a Windows 10 machine, build and test:
 
-    - Launch:
+   ```powershell
+   dotnet build Orbit.Desktop.slnx
+   dotnet test Orbit.Desktop.slnx
+   dotnet run --project src/Orbit.App/Orbit.App.csproj
+   ```
 
-      ```sh
-      dotnet run --project src/Orbit.App/Orbit.App.csproj
-      ```
-
-    - Run the Windows verification matrix in `PROJECT_CONTEXT.md`.
-11. Validate native integrations individually:
-    - battery/AC/no battery,
-    - startup registry,
-    - Island window styles,
-    - audio volume and endpoint switching,
-    - DDC/CI brightness and unsupported monitors,
-    - Settings URI launch,
-    - tray and balloon,
-    - hot-key registration/conflicts,
-    - Dock/taskbar/multi-monitor behavior,
-    - shutdown cleanup.
-12. Measure performance before claiming 4 GB/older i3 suitability.
-13. Add packaging, signing, migration, updater policy, CI, and release checks.
+3. Execute a manual matrix: start a second process; toggle notifications and
+   dismiss individual entries; test Dock bottom/left/right, auto-hide and each
+   monitor; add/remove and launch `.exe`/`.lnk`; disable/re-enable Widgets;
+   trigger valid/invalid/conflicting hotkeys; toggle startup and simulate
+   registry failure; switch themes in each window; corrupt a disposable test
+   settings file and confirm recovery preserves the original backup.
+4. Repeat relevant UI/display/power checks on Windows 11, and test hardware
+   features only on machines that support them. Record OS, DPI, display and
+   hardware conditions; do not infer unsupported hardware support.
+5. Fix any runtime regressions and update this report with observed results.
+   Then handle the remaining release items in Section 7. Do not commit or push
+   unless separately authorized.

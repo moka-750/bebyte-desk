@@ -37,6 +37,8 @@ public sealed class OrbitSettings
     public IslandPosition IslandPosition { get; set; } = IslandPosition.TopCenter;
     public DockPosition DockPosition { get; set; } = DockPosition.Bottom;
     public bool DockAutoHide { get; set; } = true;
+    public string? DockMonitorDeviceName { get; set; }
+    public string? WidgetMonitorDeviceName { get; set; }
     public string CenterActivationShortcut { get; set; } = "Alt+C";
     public List<PinnedApplication> PinnedApplications { get; set; } = new();
 
@@ -65,6 +67,16 @@ public sealed class OrbitSettings
         if (!Enum.IsDefined(DockPosition))
         {
             throw new ArgumentOutOfRangeException(nameof(DockPosition), "The selected dock position is not supported.");
+        }
+
+        if (DockMonitorDeviceName is not null && string.IsNullOrWhiteSpace(DockMonitorDeviceName))
+        {
+            throw new ArgumentException("Dock monitor device name cannot be empty.", nameof(DockMonitorDeviceName));
+        }
+
+        if (WidgetMonitorDeviceName is not null && string.IsNullOrWhiteSpace(WidgetMonitorDeviceName))
+        {
+            throw new ArgumentException("Widget monitor device name cannot be empty.", nameof(WidgetMonitorDeviceName));
         }
 
         if (string.IsNullOrWhiteSpace(CenterActivationShortcut))

@@ -36,6 +36,18 @@ public sealed class JsonSettingsStore : ISettingsStore
         return settings;
     }
 
+    public string BackupExistingSettings()
+    {
+        if (!File.Exists(_filePath))
+        {
+            throw new FileNotFoundException("The settings file to back up does not exist.", _filePath);
+        }
+
+        var backupPath = $"{_filePath}.corrupt-{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}.bak";
+        File.Copy(_filePath, backupPath, overwrite: false);
+        return backupPath;
+    }
+
     public void Save(OrbitSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

@@ -27,6 +27,7 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
     private string? _settingsError;
     private string? _launchError;
     private bool _disposed;
+    private readonly IReadOnlyList<DockMonitorOption> _dockMonitors;
 
     public ControlCenterViewModel(
         SettingsService settingsService,
@@ -43,6 +44,9 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         _dispatcher = Dispatcher.CurrentDispatcher;
         _settings = settingsService.Current;
         _status = islandService.Status;
+        _dockMonitors = System.Windows.Forms.Screen.AllScreens
+            .Select(screen => new DockMonitorOption(screen.DeviceName, screen.DeviceName))
+            .ToArray();
         _audioStatus = audioError is not null
             ? $"Volume unavailable: {audioError}"
             : audioService is null
@@ -135,6 +139,40 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         set => UpdateSettings(settings => settings.DockPosition = value);
     }
 
+    public string DockMonitorDeviceName
+    {
+        get => _settings.DockMonitorDeviceName
+            ?? System.Windows.Forms.Screen.PrimaryScreen?.DeviceName
+            ?? _dockMonitors.FirstOrDefault()?.DeviceName
+            ?? string.Empty;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                UpdateSettings(settings => settings.DockMonitorDeviceName = value);
+            }
+        }
+    }
+
+    public string WidgetMonitorDeviceName
+    {
+        get => _settings.WidgetMonitorDeviceName
+            ?? System.Windows.Forms.Screen.PrimaryScreen?.DeviceName
+            ?? _dockMonitors.FirstOrDefault()?.DeviceName
+            ?? string.Empty;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                UpdateSettings(settings => settings.WidgetMonitorDeviceName = value);
+            }
+        }
+    }
+
+    public IReadOnlyList<DockMonitorOption> DockMonitors => _dockMonitors;
+
+    public IReadOnlyList<PinnedApplication> PinnedApplications => _settings.PinnedApplications;
+
     public string CenterActivationShortcut
     {
         get => _settings.CenterActivationShortcut;
@@ -178,6 +216,11 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         get => _volume;
         set
         {
+            if (!double.IsFinite(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "Volume must be finite.");
+            }
+
             var boundedValue = Math.Clamp(value, 0, 100);
             if (Math.Abs(_volume - boundedValue) < 0.1)
             {
@@ -206,6 +249,11 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         get => _brightness;
         set
         {
+            if (!double.IsFinite(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "Brightness must be finite.");
+            }
+
             var boundedValue = Math.Clamp(value, 0, 100);
             if (Math.Abs(_brightness - boundedValue) < 0.1)
             {
@@ -269,6 +317,69 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(LaunchStatus));
     }
 
+    public void AddPinnedApplication(string path)
+    {
+        try
+        {
+            var normalizedPath = PinnedApplicationPathValidator.ValidateAndNormalize(path);
+            _settingsService.Update(settings =>
+            {
+                if (settings.PinnedApplications.Any(application =>
+                    string.Equals(application.ExecutablePath, normalizedPath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException("This application is already pinned.");
+                }
+
+                settings.PinnedApplications.Add(
+                    new PinnedApplication(Path.GetFileNameWithoutExtension(normalizedPath), normalizedPath));
+            });
+            _launchError = null;
+            OnPropertyChanged(nameof(LaunchStatus));
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            ReportSettingsLaunchError($"Could not pin application: {exception.Message}");
+        }
+    }
+
+    public void RemovePinnedApplication(string path)
+    {
+        UpdateSettings(settings => settings.PinnedApplications.RemoveAll(application =>
+            string.Equals(application.ExecutablePath, path, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    public void MovePinnedApplication(string path, int offset)
+    {
+        if (offset is not (-1 or 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(offset), "Pinned applications can move one position at a time.");
+        }
+
+        var index = _settings.PinnedApplications.FindIndex(application =>
+            string.Equals(application.ExecutablePath, path, StringComparison.OrdinalIgnoreCase));
+        var targetIndex = index + offset;
+        if (index < 0 || targetIndex < 0 || targetIndex >= _settings.PinnedApplications.Count)
+        {
+            return;
+        }
+
+        UpdateSettings(settings =>
+        {
+            var currentIndex = settings.PinnedApplications.FindIndex(application =>
+                string.Equals(application.ExecutablePath, path, StringComparison.OrdinalIgnoreCase));
+            var newIndex = currentIndex + offset;
+            if (currentIndex < 0 || newIndex < 0 || newIndex >= settings.PinnedApplications.Count)
+            {
+                return;
+            }
+
+            var application = settings.PinnedApplications[currentIndex];
+            settings.PinnedApplications.RemoveAt(currentIndex);
+            settings.PinnedApplications.Insert(newIndex, application);
+        });
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -287,7 +398,9 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
             {
                 _audioService.Dispose();
             }
-            catch (System.Runtime.InteropServices.COMException exception)
+            catch (Exception exception) when (
+                exception is System.Runtime.InteropServices.ExternalException or AggregateException or
+                    InvalidOperationException)
             {
                 disposeErrors.Add(exception);
             }
@@ -397,6 +510,9 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(EnableWidgets));
         OnPropertyChanged(nameof(DockAutoHide));
         OnPropertyChanged(nameof(DockPosition));
+        OnPropertyChanged(nameof(DockMonitorDeviceName));
+        OnPropertyChanged(nameof(WidgetMonitorDeviceName));
+        OnPropertyChanged(nameof(PinnedApplications));
         OnPropertyChanged(nameof(CenterActivationShortcut));
         OnPropertyChanged(nameof(EnableAnimations));
         OnPropertyChanged(nameof(Theme));
@@ -408,4 +524,6 @@ public sealed class ControlCenterViewModel : INotifyPropertyChanged, IDisposable
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
+
+    public sealed record DockMonitorOption(string DeviceName, string DisplayName);
 }

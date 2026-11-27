@@ -85,6 +85,8 @@ public sealed class SettingsServiceTests
             settings.EnableWidgets = false;
             settings.DockPosition = DockPosition.Right;
             settings.DockAutoHide = false;
+            settings.DockMonitorDeviceName = @"\\.\DISPLAY2";
+            settings.WidgetMonitorDeviceName = @"\\.\DISPLAY3";
             settings.CenterActivationShortcut = "Ctrl+Shift+O";
             settings.PinnedApplications = new List<PinnedApplication>
             {
@@ -96,9 +98,49 @@ public sealed class SettingsServiceTests
         Assert.False(service.Current.EnableWidgets);
         Assert.Equal(DockPosition.Right, service.Current.DockPosition);
         Assert.False(service.Current.DockAutoHide);
+        Assert.Equal(@"\\.\DISPLAY2", service.Current.DockMonitorDeviceName);
+        Assert.Equal(@"\\.\DISPLAY3", service.Current.WidgetMonitorDeviceName);
         Assert.Equal("Ctrl+Shift+O", service.Current.CenterActivationShortcut);
         Assert.Single(service.Current.PinnedApplications);
 
         File.Delete(path);
+    }
+
+    [Fact]
+    public void CorruptSettingsCanBeBackedUpBeforeDefaultsReplaceThem()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Orbit.Tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "settings.json");
+        const string corruptJson = "{ invalid settings";
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(path, corruptJson);
+        var store = new JsonSettingsStore(path);
+
+        try
+        {
+            Assert.Throws<System.Text.Json.JsonException>(() => store.Load());
+
+            var backupPath = store.BackupExistingSettings();
+            Assert.Equal(corruptJson, File.ReadAllText(backupPath));
+            Assert.Equal(corruptJson, File.ReadAllText(path));
+
+            store.Save(new OrbitSettings());
+
+            Assert.Equal(1, store.Load().SettingsSchemaVersion);
+            Assert.Equal(corruptJson, File.ReadAllText(backupPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CorruptSettingsBackupFailsClearlyWhenNoFileExists()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "Orbit.Tests", $"{Guid.NewGuid():N}.json");
+        var store = new JsonSettingsStore(path);
+
+        Assert.Throws<FileNotFoundException>(() => store.BackupExistingSettings());
     }
 }

@@ -76,18 +76,21 @@ public sealed class WindowsBrightnessService : IDisposable
             return;
         }
 
-        _disposed = true;
         if (_physicalMonitors.Count == 0)
         {
+            _disposed = true;
             return;
         }
 
         var monitors = _physicalMonitors.ToArray();
-        _physicalMonitors.Clear();
         if (!DestroyPhysicalMonitors((uint)monitors.Length, monitors))
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
+
+        _physicalMonitors.Clear();
+        _brightnessMonitor = null;
+        _disposed = true;
     }
 
     private bool EnumerateMonitor(IntPtr monitor, IntPtr deviceContext, IntPtr monitorRectangle, IntPtr data)

@@ -16,6 +16,7 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
     private OrbitStatus _status;
     private OrbitSettings _settings;
     private bool _disposed;
+    private bool _isActive;
 
     public IslandViewModel(IslandService islandService, SettingsService settingsService)
     {
@@ -25,16 +26,13 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
         _status = islandService.Status;
         _settings = settingsService.Current;
 
-        _islandService.StatusChanged += IslandService_StatusChanged;
         _settingsService.SettingsChanged += SettingsService_SettingsChanged;
-        SystemEvents.TimeChanged += SystemEvents_TimeChanged;
 
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeUntilNextMinute()
         };
         _clockTimer.Tick += ClockTimer_Tick;
-        _clockTimer.Start();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -44,6 +42,9 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
     public bool AnimationsEnabled => _settings.EnableAnimations;
     public double Scale => _settings.IslandScale;
     public string ExpandLabel => IsExpanded ? "−" : "+";
+    public string ExpandButtonAutomationName => IsExpanded
+        ? "Collapse Orbit Island"
+        : "Expand Orbit Island";
     public string TimeText => _status.CurrentTime.ToLocalTime().ToString("h:mm");
     public string DateText => _status.CurrentTime.ToLocalTime().ToString("dddd, d MMMM");
     public string BatteryText => _status.BatteryPercentage is int percentage ? $"{percentage}%" : "--%";
@@ -69,6 +70,48 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
         _islandService.ToggleExpanded();
     }
 
+    public void SetActive(bool isActive)
+    {
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.BeginInvoke(() => SetActive(isActive));
+            return;
+        }
+
+        if (_disposed || _isActive == isActive)
+        {
+            return;
+        }
+
+        _isActive = isActive;
+        if (_isActive)
+        {
+            _settings = _settingsService.Current;
+            _status = _islandService.Status;
+            _islandService.StatusChanged += IslandService_StatusChanged;
+            SystemEvents.TimeChanged += SystemEvents_TimeChanged;
+            OnPropertyChanged(nameof(Settings));
+            OnPropertyChanged(nameof(AnimationsEnabled));
+            OnPropertyChanged(nameof(Scale));
+            OnPropertyChanged(nameof(IsExpanded));
+            OnPropertyChanged(nameof(ExpandLabel));
+            OnPropertyChanged(nameof(ExpandButtonAutomationName));
+            OnPropertyChanged(nameof(TimeText));
+            OnPropertyChanged(nameof(DateText));
+            OnPropertyChanged(nameof(BatteryText));
+            OnPropertyChanged(nameof(PowerText));
+            OnPropertyChanged(nameof(NotificationTitle));
+            OnPropertyChanged(nameof(NotificationMessage));
+            RefreshClock();
+        }
+        else
+        {
+            _clockTimer.Stop();
+            SystemEvents.TimeChanged -= SystemEvents_TimeChanged;
+            _islandService.StatusChanged -= IslandService_StatusChanged;
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -86,7 +129,7 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
 
     private void IslandService_StatusChanged(OrbitStatus status)
     {
-        if (_disposed)
+        if (_disposed || !_isActive)
         {
             return;
         }
@@ -100,6 +143,7 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
         _status = status;
         OnPropertyChanged(nameof(IsExpanded));
         OnPropertyChanged(nameof(ExpandLabel));
+        OnPropertyChanged(nameof(ExpandButtonAutomationName));
         OnPropertyChanged(nameof(TimeText));
         OnPropertyChanged(nameof(DateText));
         OnPropertyChanged(nameof(BatteryText));
@@ -148,7 +192,7 @@ public sealed class IslandViewModel : INotifyPropertyChanged, IDisposable
 
     private void RefreshClock()
     {
-        if (_disposed)
+        if (_disposed || !_isActive)
         {
             return;
         }

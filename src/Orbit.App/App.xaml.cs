@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.ComponentModel;
 using System.Windows;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Windows.Interop;
 using Orbit.Core.Models;
 using Orbit.App.Integrations;
@@ -25,28 +26,100 @@ public partial class App : System.Windows.Application
     private DockWindow? _dockWindow;
     private WidgetWindow? _widgetWindow;
     private NotificationService? _notificationService;
+    private SingleInstanceGuard? _singleInstanceGuard;
     private HwndSource? _hotKeySource;
-    private string? _appliedHotKey;
-    private const int OrbitHotKeyId = 9001;
+    private string? _registeredHotKeyShortcut;
+    private string? _lastAttemptedHotKeyShortcut;
+    private int? _registeredHotKeyId;
+    private readonly HashSet<int> _registeredHotKeyIds = [];
+    private int _nextHotKeyId = 9000;
+    private bool _hotKeyHookAttached;
     private OrbitNotification? _lastOrbitNotification;
     private bool _isExiting;
     private bool _isCleaned;
     private bool? _appliedStartupPreference;
+    private OrbitTheme? _appliedTheme;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        try
+        {
+            var userSid = WindowsIdentity.GetCurrent().User?.Value
+                ?? throw new InvalidOperationException("Could not determine the current Windows user.");
+            _singleInstanceGuard = new SingleInstanceGuard($@"Local\OrbitDesktop-{userSid}");
+            if (!_singleInstanceGuard.IsPrimaryInstance)
+            {
+                _singleInstanceGuard.Dispose();
+                _singleInstanceGuard = null;
+                Shutdown();
+                return;
+            }
+        }
+        catch (Exception exception) when (
+            exception is UnauthorizedAccessException or System.Security.SecurityException or
+                InvalidOperationException or IOException)
+        {
+            System.Windows.MessageBox.Show(
+                $"Orbit could not establish single-instance protection.{Environment.NewLine}{exception.Message}",
+                "Orbit Desktop",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Error);
+            Shutdown(-1);
+            return;
+        }
+
+        var settingsStore = new JsonSettingsStore();
         SettingsService settings;
         try
         {
-            settings = new SettingsService(new JsonSettingsStore());
+            settings = new SettingsService(settingsStore);
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            exception is JsonException or InvalidDataException or ArgumentException)
+        {
+            var decision = System.Windows.MessageBox.Show(
+                $"Orbit settings are invalid or corrupted.{Environment.NewLine}{exception.Message}{Environment.NewLine}{Environment.NewLine}" +
+                "Would you like Orbit to back up this file and start with default settings?",
+                "Orbit Desktop — Settings Recovery",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning);
+            if (decision != System.Windows.MessageBoxResult.Yes)
+            {
+                Shutdown(-1);
+                return;
+            }
+
+            try
+            {
+                var backupPath = settingsStore.BackupExistingSettings();
+                settingsStore.Save(new OrbitSettings());
+                settings = new SettingsService(settingsStore);
+                System.Windows.MessageBox.Show(
+                    $"Orbit started with default settings. The previous file was preserved at:{Environment.NewLine}{backupPath}",
+                    "Orbit Desktop",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+            }
+            catch (Exception recoveryException) when (
+                recoveryException is IOException or UnauthorizedAccessException or JsonException or
+                    ArgumentException or InvalidOperationException)
+            {
+                System.Windows.MessageBox.Show(
+                    $"Settings recovery failed. The original settings were not intentionally discarded.{Environment.NewLine}{recoveryException.Message}",
+                    "Orbit Desktop",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Error);
+                Shutdown(-1);
+                return;
+            }
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException)
         {
             System.Windows.MessageBox.Show(
-                $"Orbit settings could not be loaded.{Environment.NewLine}{exception.Message}",
+                $"Orbit settings could not be accessed.{Environment.NewLine}{exception.Message}",
                 "Orbit Desktop",
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Error);
@@ -55,39 +128,61 @@ public partial class App : System.Windows.Application
         }
 
         _settings = settings;
+        try
+        {
+            InitializeOrbit(settings);
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or AggregateException or InvalidOperationException or
+                IOException or UnauthorizedAccessException or SecurityException or ArgumentException or
+                System.Windows.Markup.XamlParseException)
+        {
+            Cleanup();
+            ShowIntegrationError("Orbit could not finish initializing.", exception);
+            Shutdown(-1);
+        }
+    }
+
+    private void InitializeOrbit(SettingsService settings)
+    {
+        ApplyTheme(settings.Current.Theme);
         var island = new IslandService();
         _island = island;
         _notificationService = new NotificationService();
         _startupManager = new WindowsStartupManager();
-        _mainWindow = new MainWindow(island, settings);
+        var mainWindow = new MainWindow(island, settings);
+        _mainWindow = mainWindow;
         _dockWindow = new DockWindow(settings);
         _widgetWindow = new WidgetWindow(settings, island);
-        _powerMonitor = new WindowsPowerMonitor(island);
-        _windowBehavior = new OrbitWindowBehavior(_mainWindow, settings);
-        _trayIcon = new OrbitTrayIcon(island, settings);
+        var powerMonitor = new WindowsPowerMonitor(island);
+        _powerMonitor = powerMonitor;
+        var windowBehavior = new OrbitWindowBehavior(mainWindow, settings);
+        _windowBehavior = windowBehavior;
+        var trayIcon = new OrbitTrayIcon(island, settings);
+        _trayIcon = trayIcon;
         island.StatusChanged += Island_StatusChanged;
 
-        _settings.SettingsChanged += Settings_SettingsChanged;
-        _powerMonitor.ErrorOccurred += PowerMonitor_ErrorOccurred;
-        _trayIcon.ToggleIslandRequested += TrayIcon_ToggleIslandRequested;
-        _trayIcon.ControlCenterRequested += ShowControlCenter;
-        _trayIcon.NotificationsRequested += ShowNotifications;
-        _trayIcon.DockRequested += ToggleDock;
-        _trayIcon.WidgetsRequested += ToggleWidgets;
-        _trayIcon.ExitRequested += ExitOrbit;
+        settings.SettingsChanged += Settings_SettingsChanged;
+        powerMonitor.ErrorOccurred += PowerMonitor_ErrorOccurred;
+        trayIcon.ToggleIslandRequested += TrayIcon_ToggleIslandRequested;
+        trayIcon.ControlCenterRequested += ShowControlCenter;
+        trayIcon.NotificationsRequested += ShowNotifications;
+        trayIcon.DockRequested += ToggleDock;
+        trayIcon.WidgetsRequested += ToggleWidgets;
+        trayIcon.ExitRequested += ExitOrbit;
 
         try
         {
-            _powerMonitor.Attach(_mainWindow);
+            powerMonitor.Attach(mainWindow);
         }
         catch (Win32Exception exception)
         {
             PowerMonitor_ErrorOccurred(exception);
         }
-        _windowBehavior.Attach();
-        ApplyStartupPreference(_settings.Current.StartWithWindows);
+        windowBehavior.Attach();
+        ApplyStartupPreference(settings.Current.StartWithWindows);
         RegisterControlCenterHotKey(settings.Current.CenterActivationShortcut);
-        MainWindow = _mainWindow;
+        MainWindow = mainWindow;
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -98,30 +193,53 @@ public partial class App : System.Windows.Application
 
     private void Settings_SettingsChanged(Orbit.Core.Models.OrbitSettings settings)
     {
+        if (_appliedTheme != settings.Theme)
+        {
+            ApplyTheme(settings.Theme);
+        }
+
         ApplyStartupPreference(settings.StartWithWindows);
         if (!settings.EnableControlCenter)
         {
             _controlCenterWindow?.Close();
         }
-        if (_appliedHotKey != settings.CenterActivationShortcut)
+
+        if (!settings.EnableNotifications)
+        {
+            _notificationWindow?.Close();
+        }
+
+        if (_registeredHotKeyShortcut == settings.CenterActivationShortcut)
+        {
+            _lastAttemptedHotKeyShortcut = null;
+        }
+        else if (
+            _lastAttemptedHotKeyShortcut != settings.CenterActivationShortcut)
         {
             RegisterControlCenterHotKey(settings.CenterActivationShortcut);
         }
     }
 
+    private void ApplyTheme(OrbitTheme theme)
+    {
+        var themeName = theme == OrbitTheme.Light ? "Light" : "Dark";
+        var source = new Uri(
+            $"pack://application:,,,/Orbit.App;component/Themes/OrbitTheme.{themeName}.xaml",
+            UriKind.Absolute);
+        var dictionaries = Resources.MergedDictionaries;
+        dictionaries.Clear();
+        dictionaries.Add(new ResourceDictionary { Source = source });
+        _appliedTheme = theme;
+    }
+
     private void TrayIcon_ToggleIslandRequested()
     {
-        if (_settings is null)
-        {
-            return;
-        }
-
-        _settings.Update(settings => settings.EnableIsland = !settings.EnableIsland);
+        TryUpdateSettings(settings => settings.EnableIsland = !settings.EnableIsland);
     }
 
     private void Island_StatusChanged(OrbitStatus status)
     {
-        if (_notificationService is null ||
+        if (_notificationService is null || _settings is null ||
             status.Notification is not { } notification ||
             notification == _lastOrbitNotification)
         {
@@ -129,36 +247,73 @@ public partial class App : System.Windows.Application
         }
 
         _lastOrbitNotification = notification;
-        _notificationService.Add(notification.Title, notification.Message, NotificationCategory.General);
+        _notificationService.AddIfEnabled(
+            _settings.Current.EnableNotifications,
+            notification.Title,
+            notification.Message,
+            NotificationCategory.General);
     }
 
     private void ApplyStartupPreference(bool enabled)
     {
-        if (_appliedStartupPreference == enabled)
+        if (_startupManager is null)
         {
+            return;
+        }
+
+        if (_appliedStartupPreference is null)
+        {
+            try
+            {
+                _appliedStartupPreference = _startupManager.IsEnabled();
+            }
+            catch (Exception exception) when (
+                exception is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
+            {
+                ShowIntegrationError("Windows startup setting could not be read.", exception);
+                return;
+            }
+        }
+
+        try
+        {
+            if (_appliedStartupPreference == enabled &&
+                (!enabled || _startupManager.IsCurrentCommand()))
+            {
+                return;
+            }
+        }
+        catch (Exception exception) when (
+            exception is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
+        {
+            ShowIntegrationError("Windows startup command could not be verified.", exception);
             return;
         }
 
         try
         {
-            _startupManager?.Apply(enabled);
+            _startupManager.Apply(enabled);
             _appliedStartupPreference = enabled;
         }
-        catch (UnauthorizedAccessException exception)
+        catch (Exception exception) when (
+            exception is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
         {
             ShowIntegrationError("Windows startup setting could not be updated.", exception);
-        }
-        catch (SecurityException exception)
-        {
-            ShowIntegrationError("Windows startup setting could not be updated.", exception);
-        }
-        catch (IOException exception)
-        {
-            ShowIntegrationError("Windows startup setting could not be updated.", exception);
-        }
-        catch (InvalidOperationException exception)
-        {
-            ShowIntegrationError("Windows startup setting could not be updated.", exception);
+            if (_settings is not null &&
+                _settings.Current.StartWithWindows != _appliedStartupPreference.Value)
+            {
+                try
+                {
+                    var appliedPreference = _appliedStartupPreference.Value;
+                    _settings.Update(settings => settings.StartWithWindows = appliedPreference);
+                }
+                catch (Exception rollbackException) when (
+                    rollbackException is UnauthorizedAccessException or SecurityException or IOException or
+                        System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+                {
+                    ShowIntegrationError("The saved startup preference could not be rolled back.", rollbackException);
+                }
+            }
         }
     }
 
@@ -171,7 +326,10 @@ public partial class App : System.Windows.Application
 
         if (!_settings.Current.EnableControlCenter)
         {
-            _settings.Update(settings => settings.EnableControlCenter = true);
+            if (!TryUpdateSettings(settings => settings.EnableControlCenter = true))
+            {
+                return;
+            }
         }
 
         if (_controlCenterWindow is { IsVisible: true })
@@ -185,32 +343,58 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var window = new ControlCenterWindow(_settings, _island, ExitOrbit);
-        window.Closed += (_, _) =>
+        ControlCenterWindow? window = null;
+        try
+        {
+            window = new ControlCenterWindow(_settings, _island, ExitOrbit);
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_controlCenterWindow, window))
+                {
+                    _controlCenterWindow = null;
+                }
+            };
+            PositionPanel(window, SystemParameters.WorkArea);
+            _controlCenterWindow = window;
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or AggregateException or InvalidOperationException or
+                IOException or UnauthorizedAccessException or SecurityException or ArgumentException or
+                System.Windows.Markup.XamlParseException)
         {
             if (ReferenceEquals(_controlCenterWindow, window))
             {
                 _controlCenterWindow = null;
             }
-        };
-        var workArea = SystemParameters.WorkArea;
-        window.Left = workArea.Right - window.Width - 18;
-        window.Top = workArea.Top + 58;
-        _controlCenterWindow = window;
-        window.Show();
-        window.Activate();
+
+            var errors = new List<Exception> { exception };
+            if (window is not null)
+            {
+                TryCleanup(window.Close, errors);
+            }
+
+            ShowIntegrationError("The Control Center could not be opened.", errors.Count == 1
+                ? exception
+                : new AggregateException(errors));
+        }
     }
 
     private void ShowNotifications()
     {
-        if (_settings is null || _notificationService is null || _isExiting)
+        var notificationService = _notificationService;
+        if (_settings is null || notificationService is null || _isExiting)
         {
             return;
         }
 
         if (!_settings.Current.EnableNotifications)
         {
-            _settings.Update(settings => settings.EnableNotifications = true);
+            if (!TryUpdateSettings(settings => settings.EnableNotifications = true))
+            {
+                return;
+            }
         }
 
         if (_notificationWindow is { IsVisible: true })
@@ -219,112 +403,186 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var workArea = SystemParameters.WorkArea;
-        var window = new NotificationWindow(_notificationService);
-        window.Left = workArea.Right - window.Width - 18;
-        window.Top = workArea.Top + 58;
-        window.Closed += (_, _) =>
+        NotificationWindow? window = null;
+        try
+        {
+            window = new NotificationWindow(notificationService);
+            PositionPanel(window, SystemParameters.WorkArea);
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_notificationWindow, window))
+                {
+                    _notificationWindow = null;
+                }
+            };
+            _notificationWindow = window;
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or AggregateException or InvalidOperationException or IOException or
+                UnauthorizedAccessException or SecurityException or ArgumentException or
+                System.Windows.Markup.XamlParseException)
         {
             if (ReferenceEquals(_notificationWindow, window))
             {
                 _notificationWindow = null;
             }
-        };
-        _notificationWindow = window;
-        window.Show();
-        window.Activate();
+
+            var errors = new List<Exception> { exception };
+            if (window is not null)
+            {
+                TryCleanup(window.Close, errors);
+            }
+
+            ShowIntegrationError("The notification panel could not be opened.", errors.Count == 1
+                ? exception
+                : new AggregateException(errors));
+        }
+    }
+
+    private static void PositionPanel(Window window, Rect workArea)
+    {
+        var availableWidth = Math.Max(1, workArea.Width - 24);
+        var availableHeight = Math.Max(1, workArea.Height - 24);
+        window.MinWidth = Math.Min(window.MinWidth, availableWidth);
+        window.MinHeight = Math.Min(window.MinHeight, availableHeight);
+        window.MaxWidth = availableWidth;
+        window.MaxHeight = availableHeight;
+        window.Width = Math.Min(window.Width, availableWidth);
+        window.Height = Math.Min(window.Height, availableHeight);
+        window.Left = Math.Clamp(
+            workArea.Right - window.Width - 18,
+            workArea.Left,
+            Math.Max(workArea.Left, workArea.Right - window.Width));
+        window.Top = Math.Clamp(
+            workArea.Top + 58,
+            workArea.Top,
+            Math.Max(workArea.Top, workArea.Bottom - window.Height));
     }
 
     private void ToggleDock()
     {
-        _settings?.Update(settings => settings.EnableDock = !settings.EnableDock);
+        TryUpdateSettings(settings => settings.EnableDock = !settings.EnableDock);
     }
 
     private void ToggleWidgets()
     {
-        _settings?.Update(settings => settings.EnableWidgets = !settings.EnableWidgets);
+        TryUpdateSettings(settings => settings.EnableWidgets = !settings.EnableWidgets);
+    }
+
+    private bool TryUpdateSettings(Action<OrbitSettings> update)
+    {
+        if (_settings is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            _settings.Update(update);
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or SecurityException or
+                System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            ShowIntegrationError("Orbit settings could not be saved.", exception);
+            return false;
+        }
     }
 
     private void RegisterControlCenterHotKey(string shortcut)
     {
-        if (_mainWindow is null)
+        if (_mainWindow is null || _registeredHotKeyShortcut == shortcut)
         {
             return;
         }
 
-        if (_hotKeySource is not null)
+        _lastAttemptedHotKeyShortcut = shortcut;
+        if (!HotKeyShortcutParser.TryParse(shortcut, out var combination))
         {
-            UnregisterHotKey(_hotKeySource.Handle, OrbitHotKeyId);
-            _hotKeySource.RemoveHook(HotKeyHook);
-            _hotKeySource.Dispose();
-            _hotKeySource = null;
-        }
-
-        var parsed = ParseShortcut(shortcut);
-        if (parsed is null)
-        {
-            _appliedHotKey = shortcut;
             ShowIntegrationError(
                 "The Control Center shortcut could not be registered.",
-                new InvalidOperationException("Use a modifier and key, for example Alt+C."));
+                new ArgumentException("Use unique modifiers and one letter or digit, for example Alt+C."));
             return;
         }
 
         var handle = new WindowInteropHelper(_mainWindow).EnsureHandle();
-        _hotKeySource = HwndSource.FromHwnd(handle) ?? HwndSource.FromVisual(_mainWindow) as HwndSource;
-        if (_hotKeySource is null)
-        {
-            return;
-        }
-
-        _hotKeySource.AddHook(HotKeyHook);
-        if (!RegisterHotKey(_hotKeySource.Handle, OrbitHotKeyId, parsed.Value.Modifiers, parsed.Value.Key))
+        var source = HwndSource.FromHwnd(handle);
+        if (source is null)
         {
             ShowIntegrationError(
                 "The Control Center shortcut could not be registered.",
-                new InvalidOperationException("The shortcut may be in use by another application."));
+                new InvalidOperationException("Could not obtain the Orbit window message source."));
+            return;
         }
-        _appliedHotKey = shortcut;
+
+        var hotKeyId = ++_nextHotKeyId;
+        const uint noRepeat = 0x4000;
+        if (!_hotKeyHookAttached)
+        {
+            try
+            {
+                source.AddHook(HotKeyHook);
+                _hotKeySource = source;
+                _hotKeyHookAttached = true;
+            }
+            catch (Exception exception) when (
+                exception is ExternalException or InvalidOperationException)
+            {
+                ShowIntegrationError("The Control Center shortcut could not be registered.", exception);
+                return;
+            }
+        }
+
+        Marshal.SetLastPInvokeError(0);
+        if (!RegisterHotKey(source.Handle, hotKeyId, combination.Modifiers | noRepeat, combination.VirtualKey))
+        {
+            ShowIntegrationError(
+                "The Control Center shortcut could not be registered.",
+                new Win32Exception(Marshal.GetLastPInvokeError()));
+            return;
+        }
+
+        if (_registeredHotKeyId is int oldHotKeyId)
+        {
+            Marshal.SetLastPInvokeError(0);
+            if (!UnregisterHotKey(source.Handle, oldHotKeyId))
+            {
+                var unregisterError = new Win32Exception(Marshal.GetLastPInvokeError());
+                Marshal.SetLastPInvokeError(0);
+                if (!UnregisterHotKey(source.Handle, hotKeyId))
+                {
+                    var cleanupError = new Win32Exception(Marshal.GetLastPInvokeError());
+                    _registeredHotKeyIds.Add(hotKeyId);
+                    ShowIntegrationError(
+                        "The previous Control Center shortcut could not be replaced or fully cleaned up.",
+                        new AggregateException(unregisterError, cleanupError));
+                    return;
+                }
+
+                ShowIntegrationError("The previous Control Center shortcut could not be replaced.", unregisterError);
+                return;
+            }
+
+            _registeredHotKeyIds.Remove(oldHotKeyId);
+        }
+
+        _registeredHotKeyIds.Add(hotKeyId);
+        _registeredHotKeyId = hotKeyId;
+        _registeredHotKeyShortcut = shortcut;
+        _lastAttemptedHotKeyShortcut = null;
     }
 
     private IntPtr HotKeyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == 0x0312 && wParam.ToInt32() == OrbitHotKeyId)
+        if (msg == 0x0312 && _registeredHotKeyIds.Contains(wParam.ToInt32()))
         {
             ShowControlCenter();
             handled = true;
         }
         return IntPtr.Zero;
-    }
-
-    private static (uint Modifiers, uint Key)? ParseShortcut(string shortcut)
-    {
-        var parts = shortcut.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length < 2)
-        {
-            return null;
-        }
-
-        uint modifiers = 0;
-        foreach (var part in parts[..^1])
-        {
-            modifiers |= part.ToUpperInvariant() switch
-            {
-                "ALT" => (uint)0x0001,
-                "CTRL" or "CONTROL" => (uint)0x0002,
-                "SHIFT" => (uint)0x0004,
-                "WIN" or "WINDOWS" => (uint)0x0008,
-                _ => 0
-            };
-        }
-
-        var keyName = parts[^1].ToUpperInvariant();
-        if (keyName.Length != 1 || keyName[0] is < 'A' or > 'Z')
-        {
-            return null;
-        }
-
-        return (modifiers, (uint)keyName[0]);
     }
 
     private void PowerMonitor_ErrorOccurred(Exception exception)
@@ -349,9 +607,14 @@ public partial class App : System.Windows.Application
         }
 
         _isExiting = true;
-        Cleanup();
-        _mainWindow?.CloseForShutdown();
-        Shutdown();
+        try
+        {
+            Cleanup();
+        }
+        finally
+        {
+            Shutdown();
+        }
     }
 
     private void Cleanup()
@@ -362,6 +625,7 @@ public partial class App : System.Windows.Application
         }
 
         _isCleaned = true;
+        var cleanupErrors = new List<Exception>();
         if (_settings is not null)
         {
             _settings.SettingsChanged -= Settings_SettingsChanged;
@@ -375,12 +639,12 @@ public partial class App : System.Windows.Application
         if (_powerMonitor is not null)
         {
             _powerMonitor.ErrorOccurred -= PowerMonitor_ErrorOccurred;
-            _powerMonitor.Dispose();
+            TryCleanup(_powerMonitor.Dispose, cleanupErrors);
         }
 
         if (_windowBehavior is not null)
         {
-            _windowBehavior.Dispose();
+            TryCleanup(_windowBehavior.Dispose, cleanupErrors);
         }
 
         if (_trayIcon is not null)
@@ -391,21 +655,67 @@ public partial class App : System.Windows.Application
             _trayIcon.DockRequested -= ToggleDock;
             _trayIcon.WidgetsRequested -= ToggleWidgets;
             _trayIcon.ExitRequested -= ExitOrbit;
-            _trayIcon.Dispose();
+            TryCleanup(_trayIcon.Dispose, cleanupErrors);
         }
 
-        if (_hotKeySource is not null)
+        if (_hotKeySource is not null && _hotKeyHookAttached)
         {
-            UnregisterHotKey(_hotKeySource.Handle, OrbitHotKeyId);
-            _hotKeySource.RemoveHook(HotKeyHook);
-            _hotKeySource.Dispose();
+            foreach (var registeredHotKeyId in _registeredHotKeyIds)
+            {
+                Marshal.SetLastPInvokeError(0);
+                if (!UnregisterHotKey(_hotKeySource.Handle, registeredHotKeyId))
+                {
+                    cleanupErrors.Add(new Win32Exception(Marshal.GetLastPInvokeError()));
+                }
+            }
+
+            var source = _hotKeySource;
+            TryCleanup(() => source.RemoveHook(HotKeyHook), cleanupErrors);
+            _hotKeyHookAttached = false;
             _hotKeySource = null;
+            _registeredHotKeyId = null;
+            _registeredHotKeyShortcut = null;
+            _registeredHotKeyIds.Clear();
         }
 
-        _controlCenterWindow?.Close();
-        _notificationWindow?.Close();
-        _dockWindow?.Close();
-        _widgetWindow?.Close();
+        TryCleanup(() => _controlCenterWindow?.Close(), cleanupErrors);
+        TryCleanup(() => _notificationWindow?.Close(), cleanupErrors);
+        TryCleanup(() => _dockWindow?.Close(), cleanupErrors);
+        TryCleanup(() => _widgetWindow?.Close(), cleanupErrors);
+        TryCleanup(() => _mainWindow?.CloseForShutdown(), cleanupErrors);
+
+        if (_singleInstanceGuard is not null)
+        {
+            var guard = _singleInstanceGuard;
+            _singleInstanceGuard = null;
+            TryCleanup(guard.Dispose, cleanupErrors);
+        }
+
+        if (cleanupErrors.Count == 1)
+        {
+            ShowIntegrationError("Orbit encountered an error while releasing system resources.", cleanupErrors[0]);
+        }
+        else if (cleanupErrors.Count > 1)
+        {
+            ShowIntegrationError(
+                "Orbit encountered errors while releasing system resources.",
+                new AggregateException(cleanupErrors));
+        }
+    }
+
+    private static void TryCleanup(Action cleanup, ICollection<Exception> errors)
+    {
+        try
+        {
+            cleanup();
+        }
+        catch (Exception exception) when (
+            exception is ExternalException or AggregateException or
+                InvalidOperationException or IOException or UnauthorizedAccessException or
+                SecurityException or ArgumentException or ApplicationException or SynchronizationLockException)
+        {
+            errors.Add(exception);
+        }
     }
 
     [DllImport("user32.dll", SetLastError = true)]

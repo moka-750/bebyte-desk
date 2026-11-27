@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.IO;
 using Microsoft.Win32;
+using Orbit.Core.Services;
 
 namespace Orbit.App.Integrations;
 
@@ -23,6 +24,35 @@ public sealed class WindowsStartupManager
         runKey.SetValue(RunValueName, GetStartupCommand(), RegistryValueKind.String);
     }
 
+    public bool IsEnabled()
+    {
+        return ReadCommand() is not null;
+    }
+
+    public bool IsCurrentCommand()
+    {
+        var command = ReadCommand();
+        return command is not null &&
+            string.Equals(command, GetStartupCommand(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ReadCommand()
+    {
+        using var runKey = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+        var value = runKey?.GetValue(RunValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (value is not string command || string.IsNullOrWhiteSpace(command))
+        {
+            throw new InvalidDataException("The Orbit startup registry value is not a valid command.");
+        }
+
+        return command;
+    }
+
     private static string GetStartupCommand()
     {
         var processPath = Environment.ProcessPath
@@ -36,11 +66,9 @@ public sealed class WindowsStartupManager
                 throw new InvalidOperationException("Could not determine the Orbit assembly path.");
             }
 
-            return $"{Quote(processPath)} {Quote(assemblyPath)}";
+            return StartupCommandFormatter.Format(processPath, assemblyPath);
         }
 
-        return Quote(processPath);
+        return StartupCommandFormatter.Format(processPath);
     }
-
-    private static string Quote(string path) => $"\"{path}\"";
 }

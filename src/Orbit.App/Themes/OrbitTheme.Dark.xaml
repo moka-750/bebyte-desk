@@ -1,0 +1,17 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="OrbitIslandBackground" Color="#ED111419"/>
+    <SolidColorBrush x:Key="OrbitWindowBackground" Color="#F011141A"/>
+    <SolidColorBrush x:Key="OrbitSurfaceBorderBrush" Color="#42FFFFFF"/>
+    <SolidColorBrush x:Key="OrbitCardBackground" Color="#FF1B2027"/>
+    <SolidColorBrush x:Key="OrbitCardBorder" Color="#FF303741"/>
+    <SolidColorBrush x:Key="OrbitPrimaryText" Color="#FFF9FAFB"/>
+    <SolidColorBrush x:Key="OrbitSecondaryText" Color="#FFAAB1BB"/>
+    <SolidColorBrush x:Key="OrbitMutedText" Color="#FF7D8591"/>
+    <SolidColorBrush x:Key="OrbitAccent" Color="#FF6EE7B7"/>
+    <SolidColorBrush x:Key="OrbitButtonBackground" Color="#FF242932"/>
+    <SolidColorBrush x:Key="OrbitButtonBorder" Color="#FF3A414C"/>
+    <SolidColorBrush x:Key="OrbitErrorText" Color="#FFFCA5A5"/>
+    <SolidColorBrush x:Key="OrbitDockBackground" Color="#E8171B22"/>
+    <SolidColorBrush x:Key="OrbitDockItemBackground" Color="#FF252A32"/>
+</ResourceDictionary>

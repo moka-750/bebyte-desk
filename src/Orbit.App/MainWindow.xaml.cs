@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly IslandViewModel _viewModel;
     private bool _allowClose;
+    private double _renderScale = 1;
 
     public MainWindow(IslandService islandService, SettingsService settingsService)
     {
@@ -19,14 +20,26 @@ public partial class MainWindow : Window
         _viewModel = new IslandViewModel(islandService, settingsService);
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+        IsVisibleChanged += MainWindow_IsVisibleChanged;
         Closing += MainWindow_Closing;
         Closed += (_, _) =>
         {
+            IsVisibleChanged -= MainWindow_IsVisibleChanged;
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _viewModel.Dispose();
         };
-        ApplySettings(settingsService.Current);
-        ApplyExpandedState(islandService.Status.IsIslandExpanded, animate: false);
+        try
+        {
+            ApplySettings(settingsService.Current);
+            ApplyExpandedState(islandService.Status.IsIslandExpanded, animate: false);
+        }
+        catch
+        {
+            IsVisibleChanged -= MainWindow_IsVisibleChanged;
+            _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            _viewModel.Dispose();
+            throw;
+        }
     }
 
     private void ToggleExpanded_Click(object sender, RoutedEventArgs e)
@@ -36,7 +49,7 @@ public partial class MainWindow : Window
 
     public void RefreshPosition()
     {
-        ApplySettings(_viewModel.Settings);
+        ApplyExpandedState(_viewModel.IsExpanded, animate: false);
     }
 
     public void CloseForShutdown()
@@ -56,6 +69,11 @@ public partial class MainWindow : Window
         Hide();
     }
 
+    private void MainWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        _viewModel.SetActive(IsVisible);
+    }
+
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(IslandViewModel.IsExpanded))
@@ -64,7 +82,7 @@ public partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(IslandViewModel.Scale))
         {
-            ApplySettings(_viewModel.Settings);
+            ApplyExpandedState(_viewModel.IsExpanded, animate: false);
         }
         else if (e.PropertyName == nameof(IslandViewModel.Settings))
         {
@@ -72,47 +90,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplySettings(OrbitSettings settings)
+    private void ApplySettings(OrbitSettings settings, bool setHeight = true)
     {
-        var scale = settings.IslandScale;
-        IslandSurface.LayoutTransform = new ScaleTransform(scale, scale);
-        Width = 430 * scale;
-        Height = (_viewModel.IsExpanded ? 260 : 92) * scale;
-
-        IslandBorder.Background = settings.Theme == OrbitTheme.Dark
-            ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(237, 17, 20, 25))
-            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(244, 241, 243, 247));
-        IslandBorder.BorderBrush = settings.Theme == OrbitTheme.Dark
-            ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(66, 255, 255, 255))
-            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(180, 90, 97, 108));
-        HeaderTimeText.Foreground = settings.Theme == OrbitTheme.Dark
-            ? System.Windows.Media.Brushes.White
-            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 32, 38));
-        HeaderBatteryText.Foreground = settings.Theme == OrbitTheme.Dark
-            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(197, 202, 209))
-            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(63, 70, 79));
-        ExpandedDateText.Foreground = HeaderTimeText.Foreground;
-        ExpandedTimeText.Foreground = HeaderTimeText.Foreground;
-        ExpandedPowerText.Foreground = HeaderBatteryText.Foreground;
-
         var workArea = SystemParameters.WorkArea;
-        Left = settings.IslandPosition switch
+        var placement = IslandPlacementCalculator.Calculate(
+            workArea.Left,
+            workArea.Top,
+            workArea.Width,
+            workArea.Height,
+            settings.IslandScale,
+            _viewModel.IsExpanded,
+            settings.IslandPosition);
+        _renderScale = placement.Scale;
+        IslandSurface.LayoutTransform = new ScaleTransform(_renderScale, _renderScale);
+        Width = placement.Width;
+        if (setHeight)
         {
-            IslandPosition.TopLeft => workArea.Left + 18,
-            IslandPosition.TopRight => workArea.Right - Width - 18,
-            _ => workArea.Left + (workArea.Width - Width) / 2
-        };
-        Top = workArea.Top + 8;
+            Height = placement.Height;
+        }
+
+        Left = placement.Left;
+        Top = placement.Top;
     }
 
     private void ApplyExpandedState(bool isExpanded, bool animate)
     {
-        var targetHeight = (isExpanded ? 260 : 92) * _viewModel.Scale;
+        ApplySettings(_viewModel.Settings, setHeight: false);
+        var targetHeight = (isExpanded ? 260 : 92) * _renderScale;
         if (!animate || !_viewModel.AnimationsEnabled)
         {
             BeginAnimation(HeightProperty, null);
             Height = targetHeight;
-            ApplySettings(_viewModel.Settings);
             return;
         }
 
@@ -123,6 +131,5 @@ public partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
         };
         BeginAnimation(HeightProperty, animation, HandoffBehavior.SnapshotAndReplace);
-        ApplySettings(_viewModel.Settings);
     }
 }

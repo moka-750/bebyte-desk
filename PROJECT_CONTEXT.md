@@ -1,6 +1,6 @@
 # Orbit Desktop Project Context
 
-Last updated: 2026-11-27 (Stages 1-10 implemented in source; Windows validation pending)
+Last updated: 2026-11-27 (MVP repairs implemented locally; Windows validation pending)
 
 ## What this project is
 
@@ -44,39 +44,22 @@ not been measured.
 ├── README.md
 ├── src
 │   ├── Orbit.App
-│   │   ├── App.xaml
-│   │   ├── App.xaml.cs
-│   │   ├── AssemblyInfo.cs
-│   │   ├── ControlCenterWindow.xaml
-│   │   ├── ControlCenterWindow.xaml.cs
+│   │   ├── App.xaml(.cs)
+│   │   ├── ControlCenterWindow.xaml(.cs)
+│   │   ├── DockWindow.xaml(.cs)
+│   │   ├── MainWindow.xaml(.cs)
+│   │   ├── NotificationWindow.xaml(.cs)
+│   │   ├── WidgetWindow.xaml(.cs)
 │   │   ├── Integrations
-│   │   │   ├── OrbitTrayIcon.cs
-│   │   │   ├── OrbitWindowBehavior.cs
-│   │   │   ├── WindowsAudioService.cs
-│   │   │   ├── WindowsBrightnessService.cs
-│   │   │   ├── WindowsPowerMonitor.cs
-│   │   │   └── WindowsStartupManager.cs
-│   │   ├── MainWindow.xaml
-│   │   ├── MainWindow.xaml.cs
-│   │   ├── Orbit.App.csproj
+│   │   ├── Themes
 │   │   └── Views
-│   │       ├── ControlCenterViewModel.cs
-│   │       └── IslandViewModel.cs
 │   └── Orbit.Core
 │       ├── Models
-│       │   ├── OrbitNotification.cs
-│       │   ├── OrbitSettings.cs
-│       │   └── OrbitStatus.cs
-│       ├── Services
-│       │   ├── ISettingsStore.cs
-│       │   ├── IslandService.cs
-│       │   ├── JsonSettingsStore.cs
-│       │   └── SettingsService.cs
-│       └── Orbit.Core.csproj
+│       └── Services
 └── tests
     └── Orbit.Core.Tests
+        ├── DockAndPinnedApplicationTests.cs
         ├── IslandServiceTests.cs
-        ├── Orbit.Core.Tests.csproj
         └── SettingsServiceTests.cs
 ```
 
@@ -95,7 +78,7 @@ placeholder was removed after confirming there were no consumers.
   previews.
 - Local JSON settings store and `SettingsService`; settings writes use a
   temporary sibling file and replacement.
-- Seven xUnit tests cover state transitions, battery input, settings
+- xUnit tests cover state transitions, battery input, settings
   validation/persistence, and independent component settings.
 
 ### Stage 2 — Dynamic Island: implemented; Windows UI validation pending
@@ -148,28 +131,35 @@ validation pending
   on user release/key input rather than writing/changing on every slider
   movement.
 
-### Stages 5-10 — Notifications, Dock, Widgets, shortcuts, themes, and settings:
-implemented in source; Windows runtime validation pending
+### Stages 5-10 — Notifications, Dock, Widgets, settings/themes, release
+readiness: partially implemented; Windows runtime validation pending
 
-- Added a bounded, thread-safe `NotificationService` with categories, timestamps,
-  newest-first history, dismiss/clear operations, and change events.
-- Added a separate Notifications window and tray menu entry. Orbit-generated
-  Island previews are also published into central local notification history.
-- Added optional Dock and Widgets components with settings for dock position,
-  auto-hide preference, pinned application records, and safe `Process.Start`
-  launching. Dock, widget, and notification components close through their
-  lifecycle and remain disableable independently.
-- Added configurable `Alt+C`-style Control Center registration using
-  `RegisterHotKey`, with settings-change re-registration and explicit conflict
-  reporting. Parsing supports Alt, Ctrl, Shift, Win, and letter keys.
-- Extended the settings schema with independent component flags, dock settings,
-  pinned applications, schema version, and activation shortcut. JSON persistence
-  remains local and atomic.
-- Expanded Control Center settings UI for Dock position, Dock auto-hide,
-  Widgets, and shortcut configuration.
-- Incoming notifications from third-party apps remain intentionally
-  unsupported because this unpackaged WPF app has no packaged notification
-  identity or consent model.
+- Notification history is bounded and in-memory. Orbit previews are only
+  added while notifications are enabled; the window supports per-item
+  dismissal, clear, close, Escape, and an empty state.
+- Dock supports bottom/left/right placement, selected monitor, auto-hide,
+  pinned-app add/remove, and path validation before launch. Running-app
+  indicators and icon extraction are not implemented.
+- Widgets use selected-monitor work-area placement. Timer/status/display
+  subscriptions are activated only while enabled and removed on disable/close.
+- Global shortcut parsing and registration replacement/conflict handling are
+  implemented in source. A conflicting replacement keeps the old hotkey
+  active; failed unregister cleanup is tracked. Real Win32 conflict and
+  cleanup behavior is untested.
+- Shared dark/light WPF resources are applied across the Orbit windows.
+- Startup initialization now reports expected platform failures and cleans up
+  partially initialized services. Tray-originated settings write failures are
+  explicitly reported. Control Center and notification panels are constrained
+  to the current work area.
+- Audio and tray cleanup attempt all owned resources and report collected
+  errors. Slider/service volume inputs reject non-finite values.
+- Corrupt settings recovery asks for consent, preserves the existing file in a
+  unique backup, then saves defaults.
+- Per-user single-instance protection uses a SID-qualified named mutex.
+- Phase 10 release readiness remains incomplete: there is no installer,
+  updater, code signing, Windows CI, or performance baseline.
+- Third-party Windows notifications remain unsupported; no package identity or
+  consent-based listener is implemented.
 
 ## Incomplete work, known issues, and limitations
 
@@ -192,14 +182,12 @@ implemented in source; Windows runtime validation pending
   limited to a minute-aligned time refresh plus native event subscriptions.
   Volume changes are user-driven; DDC/CI writes happen on user commit. WPF
   process RAM and animation costs remain unmeasured.
-- **Error behavior:** Corrupt/unreadable settings produce a startup error
-  rather than silently replacing the user's settings. Native system failures
-  are reported in the UI or with a warning dialog where implemented.
-- No installer, updater, single-instance protection, CI workflow, or
-  performance baseline.
-- Worktree includes untracked project files from the initial checkout; README
-  is modified. Inspect `git status` before changes. No files have been
-  committed.
+- **Error behavior:** Invalid settings trigger a consent-based backup/recovery
+  prompt. Native system failures are reported in the UI or with a warning
+  dialog where implemented. Recovery has not been run on Windows.
+- There is no installer, updater, CI workflow, or performance baseline.
+- MVP repair files are currently local and uncommitted; inspect `git status`
+  before further edits. Do not assume these changes exist on GitHub.
 
 ## Last verified build and test results
 
@@ -216,13 +204,19 @@ dotnet build Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
 Core tests:
 
 ```sh
-dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true
+dotnet test Orbit.Desktop.slnx -p:EnableWindowsTargeting=true --no-build
 ```
 
-**Passed**, 7 passed, 0 failed, 0 skipped. The test project exercises Core
-only. No WPF window was launched and no Windows API was executed. Cross-building
-does not verify XAML appearance, COM/P/Invoke signatures at runtime, monitor
-compatibility, registry behavior, notification behavior, or shutdown cleanup.
+**Passed**, 43 passed, 0 failed, 0 skipped. The test project exercises Core
+and platform-neutral helper logic only. No WPF window was launched and no
+Windows API was executed. Cross-building does not verify XAML appearance,
+COM/P/Invoke signatures at runtime, monitor compatibility, registry behavior,
+notification UI behavior, or shutdown cleanup.
+
+The NuGet advisory check
+`EnableWindowsTargeting=true dotnet list Orbit.Desktop.slnx package --vulnerable --include-transitive`
+reported no vulnerable packages for App, Core, or Core.Tests against the
+configured source. This does not substitute for a broader security review.
 
 ## Required Windows verification
 
@@ -250,46 +244,27 @@ On Windows 10 and Windows 11 with the .NET 10 SDK:
    UI is disabled with a clear unavailable message on unsupported displays.
 9. Verify Wi-Fi/Bluetooth buttons open the correct Windows Settings pages and
    that Orbit does not claim to directly toggle either radio.
-10. Trigger an Orbit notification preview through a real producer when one is
-    added; verify notification-area balloon behavior and Windows notification
-    settings. Do not treat this as cross-app notification capture.
-11. Exit while controls are open; verify COM callbacks and physical monitor
+10. Publish an Orbit notification preview; verify enable/disable, per-item
+    dismissal, Clear, Close, Escape, and notification-area balloon behavior.
+    Do not treat this as cross-app notification capture.
+11. Test a second process, Dock auto-hide/positions/pinned launches, Widget
+    disable/re-enable, hotkey conflicts, live themes, and settings corruption
+    backup/recovery.
+12. Exit while controls are open; verify COM callbacks and physical monitor
     handles are released and relaunch works.
 
 Do not claim Windows 10/11 or low-end performance support until these checks
 and measurements are completed.
 
-## Handover plan: Stages 5, 6, and 7
+## Next milestone
 
-### Stage 5 — Orbit Notifications
-
-- Decide whether the supported scope is Orbit-generated notifications only or
-  incoming notifications from other apps.
-- If incoming notification access remains desired, evaluate packaged/MSIX
-  identity, capabilities, consent UX, Windows-version support, and privacy
-  implications before implementation. Do not bypass Windows permission
-  boundaries.
-- Add a real notification producer, preview lifecycle/clear behavior, and
-  focused tests. Keep local-only operation and component enablement.
-
-### Stage 6 — Orbit Dock and Widgets
-
-- Design Dock and Widgets as optional, separate WPF components with explicit
-  enable/disable settings and lifecycle cleanup.
-- Integrate with documented Windows APIs and normal app/window behavior.
-  Never replace or patch the taskbar, Explorer, or other shell files.
-- Keep widgets event-driven and offline; measure idle CPU/RAM on target
-  hardware before claiming low-end performance.
-
-### Stage 7 — Settings/Themes, packaging, and release readiness
-
-- Consolidate settings UX, accessibility/keyboard behavior, theme consistency,
-  settings schema versioning/migration, and component-level diagnostics.
-- Add a Windows installer/uninstaller only after startup registry cleanup,
-  app-data retention/removal policy, signing, and upgrade behavior are defined.
-- Add Windows CI only with a deliberate usage budget. Complete Windows 10/11
-  and target-hardware testing, security review, performance measurement, and
-  licensing/release checks before any release.
+- First validate the implemented MVP repairs on Windows 10/11 using the
+  checklist above; fix runtime regressions before adding features.
+- Then decide notification persistence, Wi-Fi/Bluetooth scope, settings
+  migration, accessibility, and whether third-party notification capture is in
+  scope.
+- Release work still requires packaging/uninstall policy, signing, Windows CI,
+  performance measurements, and security/licensing review.
 
 ## Instructions for the next AI assistant
 
