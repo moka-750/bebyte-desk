@@ -208,6 +208,9 @@ readiness: partially implemented; Windows runtime validation pending
   Release executable, and uploads an Actions artifact for 30 days. It does
   not run the app or verify Windows runtime behavior. There is no installer,
   updater, code signing, or performance baseline.
+- Hosted run #46035337962 succeeded on a Windows runner: 45 tests passed and
+  `Orbit.App.exe` (173,139,056 bytes) was uploaded in a 71,270,672-byte
+  artifact. This validates the build pipeline, not the app's runtime behavior.
 - The source and audit corrections are tracked on the repository's `main`
   branch on GitHub. Verify the current revision with `git log -1`.
 

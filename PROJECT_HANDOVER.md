@@ -340,6 +340,11 @@ symbols; no DLL or JSON runtime sidecars were present. The EXE is
 self-contained and single-file, but it was not run on Windows. The generated
 output is ignored by Git.
 
+The GitHub Actions Windows runner also completed successfully (run
+`46035337962`): 45 tests passed, the executable was 173,139,056 bytes, and the
+`Orbit-Desktop-win-x64` artifact was uploaded. The workflow did not launch the
+app; this is not Windows 10/11 runtime verification.
+
 NuGet vulnerability check:
 
 ```sh

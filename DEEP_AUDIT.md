@@ -165,8 +165,9 @@ certification, or Windows compatibility certification.
   a 71,270,634-byte artifact. The app was not launched. The workflow uses
   current action majors (`checkout@v7`, `setup-dotnet@v6`,
   `upload-artifact@v7`) to avoid the Node 20 deprecation warning seen on that
-  first run; the updated workflow must complete another run before its current
-  action configuration is reported as verified.
+  first run. The updated configuration also succeeded in run #46035337962:
+  45 tests passed and the 71,270,672-byte artifact was uploaded. The app was
+  not launched, so this is not Windows 10/11 runtime verification.
 
 ### Reviewed; known limitations rather than defects
 
